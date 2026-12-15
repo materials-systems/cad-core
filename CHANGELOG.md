@@ -4,9 +4,9 @@
 
 First npm release.
 
-- Publish `@materials-systems/cad-core` (Apache-2.0) with an ESM + `.d.ts`
+- Publish `@materialssystems/cad-core` (Apache-2.0) with an ESM + `.d.ts`
   build under `dist/`.
-- Publish `@materials-systems/cad-kernel` (Apache-2.0) for the committed
+- Publish `@materialssystems/cad-kernel` (Apache-2.0) for the committed
   2D kernel WASM.
 - Relicense `crates/cad-kernel` from MIT to Apache-2.0. The project is
   Apache-2.0 except OCCT (LGPL-2.1 via `occt-wasm`).

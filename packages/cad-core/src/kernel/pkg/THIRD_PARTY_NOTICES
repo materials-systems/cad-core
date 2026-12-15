@@ -1,6 +1,6 @@
 # Third-party notices
 
-`@materials-systems/cad-kernel` is licensed under Apache-2.0. The
+`@materialssystems/cad-kernel` is licensed under Apache-2.0. The
 WebAssembly binary statically links the following crates. Their MIT
 copyright notices and licence texts are reproduced below. wasm-bindgen
 and serde are dual-licensed MIT OR Apache-2.0; the MIT text is included

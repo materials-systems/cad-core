@@ -1,10 +1,10 @@
-# `@materials-systems/cad-core`
+# `@materialssystems/cad-core`
 
 Neutral CAD engine, document model, OCCT bindings, 2D/3D viewports, and a
 shell with extension slots. Apache-2.0 (see `LICENSE`).
 
 ```sh
-npm install @materials-systems/cad-core
+npm install @materialssystems/cad-core
 ```
 
 The package ships compiled ESM and `.d.ts` under `dist/`. Host apps should
@@ -22,9 +22,9 @@ import {
   type CadExtension,
   type CadCoreState,
   type StoreSliceFactory,
-} from "@materials-systems/cad-core";
-import "@materials-systems/cad-core/fonts";
-import "@materials-systems/cad-core/styles.css";
+} from "@materialssystems/cad-core";
+import "@materialssystems/cad-core/fonts";
+import "@materialssystems/cad-core/styles.css";
 
 registerExtension({
   id: "host",
@@ -51,8 +51,8 @@ status bar, viewport 3D chrome, shell extras/effects, document
 `onEnter3d`, `storeSlice`, `viewport3d` overlays.
 
 Engine modules are also available as subpath imports, for example
-`@materials-systems/cad-core/domain/types` or
-`@materials-systems/cad-core/store/cadStore`.
+`@materialssystems/cad-core/domain/types` or
+`@materialssystems/cad-core/store/cadStore`.
 
 ## Demo
 

@@ -1,5 +1,5 @@
-import "@materials-systems/cad-core/fonts";
-import "@materials-systems/cad-core/styles.css";
-import { mountCadApp } from "@materials-systems/cad-core";
+import "@materialssystems/cad-core/fonts";
+import "@materialssystems/cad-core/styles.css";
+import { mountCadApp } from "@materialssystems/cad-core";
 
 mountCadApp();

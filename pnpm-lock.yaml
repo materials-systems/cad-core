@@ -14,7 +14,7 @@ importers:
 
   apps/demo:
     dependencies:
-      '@materials-systems/cad-core':
+      '@materialssystems/cad-core':
         specifier: workspace:*
         version: link:../../packages/cad-core
       react:

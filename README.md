@@ -16,7 +16,7 @@ OCCT (via `occt-wasm`) remains LGPL-2.1; see [THIRD_PARTY_NOTICES](THIRD_PARTY_N
 | `crates/cad-kernel` | Rust 2D kernel (boolean / offset), compiled to WASM; the built output is committed in `packages/cad-core/src/kernel/pkg` |
 | `scripts/` | Boundary check that keeps the core free of host-specific branding and services |
 
-Install `@materials-systems/cad-core` from npm (ESM + `.d.ts` in `dist`).
+Install `@materialssystems/cad-core` from npm (ESM + `.d.ts` in `dist`).
 Host apps should use Vite or another bundler that supports `new URL(...,
 import.meta.url)`, Web Workers, WASM, and `?url` imports (`occt-wasm`).
 
@@ -51,9 +51,9 @@ import {
   mountCadApp,
   type CadExtension,
   type StoreSliceFactory,
-} from "@materials-systems/cad-core";
-import "@materials-systems/cad-core/fonts";
-import "@materials-systems/cad-core/styles.css";
+} from "@materialssystems/cad-core";
+import "@materialssystems/cad-core/fonts";
+import "@materialssystems/cad-core/styles.css";
 
 setCoreConfig({ appTitle: "My CAD", titleBlockCompany: "My Company" });
 
@@ -92,8 +92,8 @@ Unknown fields in saved documents are preserved on load and save, so host
 apps can keep their own data in documents.
 
 Engine modules are also available as subpath imports, for example
-`@materials-systems/cad-core/domain/types` or
-`@materials-systems/cad-core/store/cadStore`.
+`@materialssystems/cad-core/domain/types` or
+`@materialssystems/cad-core/store/cadStore`.
 
 ## Third-party software
 

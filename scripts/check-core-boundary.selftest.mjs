@@ -95,7 +95,7 @@ assert(
   "demo may import the core package",
 );
 assert(
-  allowed(fromDemo, "@materials-systems/cad-core") === true,
+  allowed(fromDemo, "@materialssystems/cad-core") === true,
   "demo may import the scoped core package",
 );
 assert(
@@ -180,9 +180,9 @@ assert(
 assert(
   markerHits(
     "packages/cad-core/package.json",
-    j('"name": "@mate', 'rials-systems/cad-core"'),
+    '"name": "@materialssystems/cad-core"',
   ).length === 0,
-  j("scoped npm package name @mate", "rials-systems/cad-core is allowed"),
+  "scoped npm package name @materialssystems/cad-core is allowed",
 );
 assert(
   markerHits(

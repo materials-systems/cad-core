@@ -203,7 +203,7 @@ export function isAllowedResolved(fromFile, resolved, roots) {
  */
 function stripAllowedPublicIdentity(text) {
   return text
-    .replace(/@materials-systems\/[A-Za-z0-9._-]+/g, "")
+    .replace(/@materialssystems\/[A-Za-z0-9._-]+/g, "")
     .replaceAll("hello@materials.systems", "")
     .replace(/git\+https:\/\/github\.com\/materials-systems\/cad-core\.git/g, "")
     .replace(/https:\/\/github\.com\/materials-systems\/cad-core(?:\.git)?/g, "");

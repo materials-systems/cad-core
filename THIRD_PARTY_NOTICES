@@ -41,7 +41,7 @@ Do not use the reserved name "Plex" for a modified font.
 ## Compiled 2D kernel WASM (i_overlay, wasm-bindgen, serde)
 
 `crates/cad-kernel` is Apache-2.0. The committed WASM in
-`packages/cad-core/src/kernel/pkg` (npm: `@materials-systems/cad-kernel`)
+`packages/cad-core/src/kernel/pkg` (npm: `@materialssystems/cad-kernel`)
 statically links the following third-party crates. Their MIT copyright
 notices and licence texts are reproduced below. wasm-bindgen and serde
 are dual-licensed MIT OR Apache-2.0; the MIT text is included here.
