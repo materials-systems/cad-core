@@ -197,10 +197,23 @@ export function isAllowedResolved(fromFile, resolved, roots) {
   return false;
 }
 
+/**
+ * Public npm / legal identity is allowed (package names, LGPL written-offer
+ * contact, GitHub repo URL). Host branding in UI source, CSS, and HTML is not.
+ */
+function stripAllowedPublicIdentity(text) {
+  return text
+    .replace(/@materials-systems\/[A-Za-z0-9._-]+/g, "")
+    .replaceAll("hello@materials.systems", "")
+    .replace(/git\+https:\/\/github\.com\/materials-systems\/cad-core\.git/g, "")
+    .replace(/https:\/\/github\.com\/materials-systems\/cad-core(?:\.git)?/g, "");
+}
+
 export function markerHits(rel, text) {
+  const scanned = stripAllowedPublicIdentity(text);
   const errors = [];
   for (const marker of MARKERS) {
-    if (marker.re.test(text)) {
+    if (marker.re.test(scanned)) {
       errors.push(`${rel} contains forbidden marker "${marker.label}"`);
     }
   }

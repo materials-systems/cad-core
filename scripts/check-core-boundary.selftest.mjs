@@ -95,6 +95,10 @@ assert(
   "demo may import the core package",
 );
 assert(
+  allowed(fromDemo, "@materials-systems/cad-core") === true,
+  "demo may import the scoped core package",
+);
+assert(
   allowed(fromDemo, "../../web/src/main.tsx") === false,
   "demo must not import apps/web",
 );
@@ -177,8 +181,24 @@ assert(
   markerHits(
     "packages/cad-core/package.json",
     j('"name": "@mate', 'rials-systems/cad-core"'),
-  ).some((e) => e.includes(j("mate", "rials-systems"))),
-  j("scoped package name mate", "rials-systems must fail"),
+  ).length === 0,
+  j("scoped npm package name @mate", "rials-systems/cad-core is allowed"),
+);
+assert(
+  markerHits(
+    "packages/cad-core/README.md",
+    "hello@" + j("mate", "rials.systems"),
+  ).length === 0,
+  "LGPL written-offer contact email is allowed",
+);
+assert(
+  markerHits(
+    "packages/cad-core/package.json",
+    '"url": "git+https://github.com/' +
+      j("mate", "rials-systems") +
+      '/cad-core.git"',
+  ).length === 0,
+  "GitHub repository URL for this project is allowed",
 );
 assert(
   MARKERS.some((m) => m.label === j("rja", "soy") && m.re.test(j("rja", "soyrzdsbqxdatilwp"))),

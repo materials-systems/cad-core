@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@source "./**/*.{ts,tsx}";
+@source "./**/*.{js,jsx,ts,tsx}";
 
 :root {
   /* Cool light greys — shell chrome */

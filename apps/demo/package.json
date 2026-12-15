@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "cad-core": "workspace:*",
+    "@materials-systems/cad-core": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

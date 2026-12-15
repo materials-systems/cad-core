@@ -14,7 +14,7 @@ importers:
 
   apps/demo:
     dependencies:
-      cad-core:
+      '@materials-systems/cad-core':
         specifier: workspace:*
         version: link:../../packages/cad-core
       react:
@@ -145,6 +145,8 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(happy-dom@20.14.6)(jsdom@31.3.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  packages/cad-core/src/kernel/pkg: {}
 
 packages:
 

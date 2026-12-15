@@ -5,14 +5,15 @@
   "license": "Apache-2.0",
   "packageManager": "pnpm@9.15.9",
   "scripts": {
-    "dev": "pnpm --filter cad-demo dev",
-    "build": "pnpm --filter cad-core typecheck && pnpm --filter cad-demo build",
-    "build:demo": "pnpm --filter cad-demo build",
-    "build:wasm": "wasm-pack build crates/cad-kernel --target web --out-dir packages/cad-core/src/kernel/pkg --release",
-    "typecheck": "pnpm --filter cad-core typecheck && pnpm --filter cad-demo typecheck",
+    "dev": "pnpm --filter @materials-systems/cad-core build && pnpm --filter cad-demo dev",
+    "build": "pnpm --filter @materials-systems/cad-core build && pnpm --filter cad-demo build",
+    "build:demo": "pnpm --filter @materials-systems/cad-core build && pnpm --filter cad-demo build",
+    "build:wasm": "wasm-pack build crates/cad-kernel --target web --out-dir packages/cad-core/src/kernel/pkg --release --no-pack",
+    "typecheck": "pnpm --filter @materials-systems/cad-core typecheck && pnpm --filter @materials-systems/cad-core build && pnpm --filter cad-demo typecheck",
     "lint": "oxlint apps/demo packages/cad-core scripts",
-    "test": "pnpm --filter cad-core test && pnpm --filter cad-core test:topology && pnpm --filter cad-core test:face-offset && pnpm --filter cad-core test:edge-move && pnpm --filter cad-core test:surface && pnpm --filter cad-core test:nurbs && pnpm --filter cad-core test:fill && pnpm --filter cad-core test:direct-edit-robustness",
-    "check:boundary": "node scripts/check-core-boundary.mjs && node scripts/check-core-boundary.selftest.mjs"
+    "test": "pnpm --filter @materials-systems/cad-core test && pnpm --filter @materials-systems/cad-core test:topology && pnpm --filter @materials-systems/cad-core test:face-offset && pnpm --filter @materials-systems/cad-core test:edge-move && pnpm --filter @materials-systems/cad-core test:surface && pnpm --filter @materials-systems/cad-core test:nurbs && pnpm --filter @materials-systems/cad-core test:fill && pnpm --filter @materials-systems/cad-core test:direct-edit-robustness",
+    "check:boundary": "node scripts/check-core-boundary.mjs && node scripts/check-core-boundary.selftest.mjs",
+    "pack:dry-run": "pnpm --filter @materials-systems/cad-kernel exec npm pack --dry-run && pnpm --filter @materials-systems/cad-core exec npm pack --dry-run"
   },
   "devDependencies": {
     "oxlint": "^1.90.0"

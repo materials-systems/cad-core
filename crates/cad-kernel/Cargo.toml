@@ -3,7 +3,7 @@ name = "cad-kernel"
 version = "0.1.0"
 edition = "2021"
 description = "2D CAD kernel (boolean / offset) compiled to WASM"
-license = "MIT"
+license = "Apache-2.0"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

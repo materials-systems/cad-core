@@ -5,6 +5,7 @@ A browser-based CAD engine and editor: 2D drafting, history-based 3D solids
 a React shell with extension slots so host apps can add their own features.
 
 Licensed under Apache-2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
+OCCT (via `occt-wasm`) remains LGPL-2.1; see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
 ## Layout
 
@@ -15,8 +16,9 @@ Licensed under Apache-2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
 | `crates/cad-kernel` | Rust 2D kernel (boolean / offset), compiled to WASM; the built output is committed in `packages/cad-core/src/kernel/pkg` |
 | `scripts/` | Boundary check that keeps the core free of host-specific branding and services |
 
-`cad-core` ships TypeScript/TSX source through its `exports` map and is meant
-to be bundled by a Vite app. There is no separate library build step.
+Install `@materials-systems/cad-core` from npm (ESM + `.d.ts` in `dist`).
+Host apps should use Vite or another bundler that supports `new URL(...,
+import.meta.url)`, Web Workers, WASM, and `?url` imports (`occt-wasm`).
 
 ## Run the demo
 
@@ -24,14 +26,14 @@ Requirements: Node.js 22+, pnpm 9 (`corepack enable` picks up the pinned version
 
 ```sh
 pnpm install
-pnpm dev            # demo on http://localhost:5174
-pnpm build:demo     # production build in apps/demo/dist
+pnpm dev            # build cad-core, then demo on http://localhost:5174
+pnpm build          # library dist + demo (apps/demo/dist)
 ```
 
 ## Develop
 
 ```sh
-pnpm typecheck
+pnpm typecheck      # includes a cad-core dist build so the demo typechecks against it
 pnpm lint
 pnpm test
 pnpm check:boundary
@@ -49,9 +51,9 @@ import {
   mountCadApp,
   type CadExtension,
   type StoreSliceFactory,
-} from "cad-core";
-import "cad-core/fonts";
-import "cad-core/styles.css";
+} from "@materials-systems/cad-core";
+import "@materials-systems/cad-core/fonts";
+import "@materials-systems/cad-core/styles.css";
 
 setCoreConfig({ appTitle: "My CAD", titleBlockCompany: "My Company" });
 
@@ -90,7 +92,8 @@ Unknown fields in saved documents are preserved on load and save, so host
 apps can keep their own data in documents.
 
 Engine modules are also available as subpath imports, for example
-`cad-core/domain/types` or `cad-core/store/cadStore`.
+`@materials-systems/cad-core/domain/types` or
+`@materials-systems/cad-core/store/cadStore`.
 
 ## Third-party software
 
@@ -101,9 +104,9 @@ IBM Plex fonts are SIL OFL-1.1. See [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
 Pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Contact: TODO(maintainer) — address to be set before public release
+## Contact
 
 A written offer to provide OCCT corresponding source on a physical
 medium (LGPL-2.1) is available from the copyright holders of this
-project for three years after each distribution. A maintainer contact
-address will be filled in here before any public release.
+project for three years after each distribution. Email
+hello@materials.systems to request it.

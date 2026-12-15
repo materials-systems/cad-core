@@ -1,28 +1,54 @@
 {
-  "name": "cad-core",
-  "private": true,
-  "version": "0.0.0",
+  "name": "@materials-systems/cad-core",
+  "version": "0.1.0",
   "license": "Apache-2.0",
   "type": "module",
+  "description": "Neutral parametric CAD engine, OCCT bindings, and React editor shell",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/materials-systems/cad-core.git",
+    "directory": "packages/cad-core"
+  },
+  "homepage": "https://github.com/materials-systems/cad-core/tree/main/packages/cad-core",
+  "bugs": {
+    "url": "https://github.com/materials-systems/cad-core/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./fonts": "./src/core/fonts.ts",
-    "./styles.css": "./src/index.css",
-    "./*.css": "./src/*.css",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./fonts": {
+      "types": "./dist/core/fonts.d.ts",
+      "import": "./dist/core/fonts.js"
+    },
+    "./styles.css": "./dist/index.css",
     "./*": {
-      "types": "./src/*.ts",
-      "default": "./src/*"
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js"
     }
   },
   "typesVersions": {
     "*": {
-      "fonts": ["src/core/fonts.ts"],
-      "styles.css": ["src/index.css"],
-      "*": ["src/*", "src/*.ts", "src/*.tsx"]
+      "fonts": ["dist/core/fonts.d.ts"],
+      "*": ["dist/*"]
     }
   },
-  "types": "./src/index.ts",
   "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-dist-assets.mjs",
     "typecheck": "tsc --noEmit --pretty false",
     "test": "vitest run --passWithNoTests",
     "test:topology": "tsx src/domain/topology.selftest.ts",

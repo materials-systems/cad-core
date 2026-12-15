@@ -13,12 +13,12 @@ Pull requests are welcome.
 
 ```sh
 pnpm install
-pnpm dev              # run the demo
+pnpm dev              # build cad-core, then run the demo
 pnpm typecheck
 pnpm lint
 pnpm test
 pnpm check:boundary
-pnpm build:demo
+pnpm build            # library dist + demo
 ```
 
 Please add or update tests for behaviour you change, and make sure all

@@ -1,14 +1,36 @@
 {
-  "name": "cad-kernel",
+  "name": "@materials-systems/cad-kernel",
   "type": "module",
   "description": "2D CAD kernel (boolean / offset) compiled to WASM",
   "version": "0.1.0",
-  "license": "MIT",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/materials-systems/cad-core.git",
+    "directory": "packages/cad-core/src/kernel/pkg"
+  },
+  "homepage": "https://github.com/materials-systems/cad-core/tree/main/packages/cad-core/src/kernel/pkg",
+  "bugs": {
+    "url": "https://github.com/materials-systems/cad-core/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "cad_kernel_bg.wasm",
     "cad_kernel.js",
-    "cad_kernel.d.ts"
+    "cad_kernel.d.ts",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES"
   ],
+  "exports": {
+    ".": {
+      "types": "./cad_kernel.d.ts",
+      "import": "./cad_kernel.js"
+    }
+  },
   "main": "cad_kernel.js",
   "types": "cad_kernel.d.ts",
   "sideEffects": [

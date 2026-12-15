@@ -1,0 +1,8 @@
+CAD Kernel (WASM)
+Copyright 2026 CAD Core contributors
+
+This product is licensed under the Apache License, Version 2.0.
+See the LICENSE file in this directory.
+
+This product includes third-party software. See THIRD_PARTY_NOTICES.
+i_overlay is MIT. wasm-bindgen and serde are MIT OR Apache-2.0.

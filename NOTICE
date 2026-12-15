@@ -5,8 +5,14 @@ This product is licensed under the Apache License, Version 2.0.
 See the LICENSE file in this directory.
 
 This product includes third-party software. See THIRD_PARTY_NOTICES
-and src/core/fonts/NOTICE.md.
+and packages/cad-core/src/core/fonts/NOTICE.md.
 
-crates/cad-kernel (the Rust 2D kernel and its generated WASM output in
-packages/cad-core/src/kernel/pkg) is licensed under the MIT License.
-The rest of this project is licensed under the Apache License, Version 2.0.
+Open CASCADE Technology (via occt-wasm) is licensed under LGPL-2.1.
+A written offer to provide OCCT corresponding source on a physical
+medium is available for three years after each distribution. Request
+it at hello@materials.systems.
+
+IBM Plex fonts are licensed under the SIL Open Font License 1.1.
+
+The compiled 2D kernel WASM bundles i_overlay (MIT) and
+wasm-bindgen / serde (MIT OR Apache-2.0). See THIRD_PARTY_NOTICES.
