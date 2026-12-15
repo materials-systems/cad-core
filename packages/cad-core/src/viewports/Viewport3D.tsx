@@ -1063,7 +1063,7 @@ export function Viewport3D() {
         );
         if (failedId) {
           const msg = statuses[failedId]?.message ?? "Rebuild failed";
-          useCadStore.getState().setCloudStatus(`Feature failed: ${msg}`);
+          useCadStore.getState().setStatusMessage(`Feature failed: ${msg}`);
         }
         useCadStore.getState().setMassProps(massProps);
         useCadStore.getState().setBodyMassById(bodyMassById);
@@ -1884,7 +1884,7 @@ export function Viewport3D() {
           measureLineRef.current = line;
           scene.add(line);
           setHint(`Distance ${dist.toFixed(2)} mm`);
-          store.setCloudStatus(`Measure: ${dist.toFixed(2)} mm`);
+          store.setStatusMessage(`Measure: ${dist.toFixed(2)} mm`);
           measureARef.current = null;
           return;
         }
@@ -1991,7 +1991,7 @@ export function Viewport3D() {
                     ? `Face ${faceRef.faceKey} · planar${nTxt}${gTxt}`
                     : `Face ${faceRef.faceKey} · ${kind}${gTxt}`,
             );
-            store.setCloudStatus(
+            store.setStatusMessage(
               nSel > 1
                 ? `${nSel} selected`
                 : faceTool
@@ -2053,7 +2053,7 @@ export function Viewport3D() {
                 ? `Edge ${idx} · enter dx dy dz (mm)`
                 : `Edge ${idx} on ${fid}`,
             );
-            store.setCloudStatus(
+            store.setStatusMessage(
               edgeTool
                 ? `Edge move: enter dx dy dz (mm)`
                 : `Edge ${idx} · key ${edgeKey}`,
@@ -2175,7 +2175,7 @@ export function Viewport3D() {
           setHint(`Face offset preview ~${distanceMm} mm (release to apply)`);
           useCadStore
             .getState()
-            .setCloudStatus(`Face offset preview ~${distanceMm} mm`);
+            .setStatusMessage(`Face offset preview ~${distanceMm} mm`);
           if (faceOffsetGhost) {
             const n =
               useCadStore.getState().selectedFaceInfo?.normal ?? {

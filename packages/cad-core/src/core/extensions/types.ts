@@ -23,7 +23,7 @@ export type DocLifecycleKind = "mutate" | "replace" | "new";
 
 /**
  * Extra zustand fields merged into set() when the document changes.
- * Product slices use this to clear simulation runtime without the core
+ * Host slices use this to clear simulation runtime without the core
  * store importing those types.
  */
 export type DocLifecycleHook = (
@@ -64,12 +64,12 @@ export type CadExtension = {
   onEnter3d?: () => void;
   /**
    * Zustand fields merged into `cadStore` at create() time.
-   * Product registers extra store slices here so the
-   * core store module does not import `product/store/*`.
+   * Hosts register extra store slices here so the
+   * core store module does not import host store modules.
    */
   storeSlice?: StoreSliceFactory;
   /**
-   * Optional 3D overlay + picking hosted by a product plug-in
+   * Optional 3D overlay + picking hosted by a plug-in
    * (simulation heatmaps). Core-only leaves this unset.
    */
   viewport3d?: Viewport3dHooks;
@@ -98,7 +98,7 @@ export type Viewport3dHooks = {
 /**
  * Compatible with zustand `set` / `get` inside `create()`.
  * `set` takes `never` so the store can pass its typed setter without `as never`;
- * product slices narrow set/get to their host types at the registration site.
+ * host slices narrow set/get to their host types at the registration site.
  */
 export type StoreSliceFactory = (
   set: (partial: never) => void,

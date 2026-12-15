@@ -1,10 +1,9 @@
 /**
- * Core-only Simulation workspace stub.
- * Product bootstrap overwrites actions via `storeSlice`; the initial object
- * keeps the shared keys/values so product UI is unchanged when slices register.
- * Admin gating lives in `apps/web/src/product` only (not in this stub).
- * Types are structural copies of the product simulation UI state so hosts can
- * narrow them — this module never imports product simulation code.
+ * Default simulation workspace state used by the core store.
+ * Hosts may overwrite actions via `storeSlice`; the initial object keeps
+ * shared keys/values so host UI is unchanged when slices register.
+ * Types are structural copies of typical simulation UI state so hosts can
+ * narrow them — this module never imports host simulation code.
  */
 
 export type CoreVec3 = { x: number; y: number; z: number };
@@ -114,7 +113,7 @@ export type CoreCatalogGrade = {
   };
 };
 
-/** Structural stand-in for the product contact job payload (no sim-contract import). */
+/** Structural stand-in for a host contact-job payload (no host-module import). */
 export type CoreContactJobResult = {
   jobId: string;
   status:

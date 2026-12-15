@@ -11,6 +11,7 @@ export {
   getCoreConfig,
   getExtensions,
   getViewport3dHooks,
+  hasCloudDrawer,
   HeaderSlot,
   mergeDocLifecycle,
   mergeStoreSlices,

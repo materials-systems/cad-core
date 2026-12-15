@@ -143,7 +143,7 @@ type HistoryBucket = {
   future: CadDocument[];
 };
 
-/** Core store shape. Product extra store actions live in `product/store/productCadState.ts`. */
+/** Core store shape. Host extra store actions are merged via `storeSlice`. */
 export interface CadCoreState {
   doc: CadDocument;
   history: HistoryBucket;
@@ -202,7 +202,7 @@ export interface CadCoreState {
   paletteOpen: boolean;
   cloudOpen: boolean;
   cloudProjectId: string | null;
-  cloudStatus: string | null;
+  statusMessage: string | null;
   ui: {
     leftRailOpen: boolean;
     inspectorOpen: boolean;
@@ -264,7 +264,7 @@ export interface CadCoreState {
   setPaletteOpen: (open: boolean) => void;
   setCloudOpen: (open: boolean) => void;
   setCloudProjectId: (id: string | null) => void;
-  setCloudStatus: (status: string | null) => void;
+  setStatusMessage: (status: string | null) => void;
   toggleGrid: () => void;
   toggleGridSnap: () => void;
   toggleObjectSnap: () => void;
@@ -450,7 +450,7 @@ export interface CadCoreState {
   markFeaturesPending: () => void;
   /**
    * New principal-plane layer (Top by default). Optional plane/offset are
-   * for the new-layer dialog; product actions and callers that omit opts stay Top/0.
+   * for the new-layer dialog; host actions and callers that omit opts stay Top/0.
    */
   addLayer: (opts?: {
     plane?: import("../domain/types").SketchPlaneId;
@@ -492,8 +492,8 @@ export interface CadCoreState {
 }
 
 /**
- * Public store type. Product bootstrap declaration-merges extra store
- * actions onto this interface (`product/store/productCadState.ts`).
+ * Public store type. Hosts may declaration-merge extra store
+ * actions onto this interface when they register a `storeSlice`.
  */
 export interface CadState extends CadCoreState {}
 
@@ -550,12 +550,12 @@ export const useCadStore = create<CadCoreState>((set, get) => {
     paletteOpen: false,
     cloudOpen: false,
     cloudProjectId: null,
-    cloudStatus: null,
+    statusMessage: null,
     ui: {
       leftRailOpen: true,
       inspectorOpen: true,
     },
-    /** Overwritten by product `storeSlice` when bootstrap runs first. */
+    /** Overwritten by a host `storeSlice` when slices register first. */
     simulation: { ...DEFAULT_CORE_SIMULATION },
     activeSubTool: toolDef("select")?.defaultSubtool ?? null,
     pendingTextContent: "",
@@ -591,7 +591,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           activeTool: "measure",
           draft: null,
           mode: "3d",
-          cloudStatus: "Measure: click point A, then point B in 3D",
+          statusMessage: "Measure: click point A, then point B in 3D",
         });
         return;
       }
@@ -635,26 +635,26 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         ...(tool === "faceOffset"
           ? {
               selectionFilter: "face" as const,
-              cloudStatus:
+              statusMessage:
                 "Face offset: pick a face, then drag or type distance (mm)",
             }
           : {}),
         ...(tool === "edgeMove"
           ? {
               selectionFilter: "edge" as const,
-              cloudStatus: "Edge move: pick an edge, then enter dx dy dz (mm)",
+              statusMessage: "Edge move: pick an edge, then enter dx dy dz (mm)",
             }
           : {}),
         ...(tool === "imprint"
           ? {
               selectionFilter: "face" as const,
-              cloudStatus:
+              statusMessage:
                 "Imprint: pick planar face, select sketch, enter distance (mm)",
             }
           : {}),
         ...(tool === "surface"
           ? {
-              cloudStatus:
+              statusMessage:
                 "Surface: ruled/loft/extrude/fill from sketches, or nurbs for CV net",
             }
           : {}),
@@ -689,14 +689,14 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         );
         set({
           pickingRevolveAxisFeatureId: null,
-          cloudStatus: "Revolve axis set from sketch line",
+          statusMessage: "Revolve axis set from sketch line",
         });
         return true;
       }
       if (activeTool === "revolve") {
         set({
           pendingRevolveAxis: axis,
-          cloudStatus: "Revolve axis set — enter angle",
+          statusMessage: "Revolve axis set — enter angle",
         });
         return true;
       }
@@ -831,7 +831,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
     setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
     setCloudOpen: (cloudOpen) => set({ cloudOpen }),
     setCloudProjectId: (cloudProjectId) => set({ cloudProjectId }),
-    setCloudStatus: (cloudStatus) => set({ cloudStatus }),
+    setStatusMessage: (statusMessage) => set({ statusMessage }),
     toggleGrid: () => set((s) => ({ showGrid: !s.showGrid })),
     toggleGridSnap: () => set((s) => ({ gridSnap: !s.gridSnap })),
     toggleOrtho: () => set((s) => ({ ortho: !s.ortho })),
@@ -1084,7 +1084,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       }
       if (profiles.length < 2) {
         set({
-          cloudStatus:
+          statusMessage:
             "Select 2+ closed profiles (rect / circle / closed polyline)",
         });
         return;
@@ -1100,7 +1100,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         }
         rings = nextRings;
         if (rings.length === 0) {
-          set({ cloudStatus: `${op} produced empty result` });
+          set({ statusMessage: `${op} produced empty result` });
           return;
         }
       }
@@ -1127,7 +1127,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         selectedIds: newIds,
         activeTool: "select",
-        cloudStatus: `${op}: ${newIds.length} region(s)`,
+        statusMessage: `${op}: ${newIds.length} region(s)`,
       });
     },
 
@@ -1206,7 +1206,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       const residual = estimateConstraintResidual(solved);
       const n = solved.constraints?.length ?? 0;
       set({
-        cloudStatus:
+        statusMessage:
           n === 0
             ? "No constraints"
             : residual > SOLVER_UPGRADE_RESIDUAL_MM
@@ -1255,7 +1255,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         return e && isRegionSketchEntity(e);
       });
       if (profiles.length === 0) {
-        set({ cloudStatus: "Select closed profile(s) for Extrude feature" });
+        set({ statusMessage: "Select closed profile(s) for Extrude feature" });
         return;
       }
       const sketch = createSketchFeature(profiles);
@@ -1275,7 +1275,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: extrude.id,
         mode: "3d",
-        cloudStatus: `Feature: Extrude${opTag} ${depthMm} mm`,
+        statusMessage: `Feature: Extrude${opTag} ${depthMm} mm`,
       });
     },
 
@@ -1286,13 +1286,13 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         return e && entityToProfile(e);
       });
       if (profiles.length === 0) {
-        set({ cloudStatus: "Select closed profile(s) for Revolve feature" });
+        set({ statusMessage: "Select closed profile(s) for Revolve feature" });
         return;
       }
       const axis = axisArg ?? pendingRevolveAxis;
       if (!axis) {
         set({
-          cloudStatus: "Pick a sketch line as the revolve axis first",
+          statusMessage: "Pick a sketch line as the revolve axis first",
         });
         return;
       }
@@ -1309,7 +1309,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         activeFeatureId: revolve.id,
         mode: "3d",
         pendingRevolveAxis: null,
-        cloudStatus: `Feature: Revolve ${angleDeg}°`,
+        statusMessage: `Feature: Revolve ${angleDeg}°`,
       });
     },
 
@@ -1349,7 +1349,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           ? activeFeatureId
           : null;
       if (!srcId) {
-        set({ cloudStatus: "Select a solid feature, then Fillet" });
+        set({ statusMessage: "Select a solid feature, then Fillet" });
         return;
       }
       const fillet = createFilletFeature(srcId, radiusMm);
@@ -1357,7 +1357,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: fillet.id,
         mode: "3d",
-        cloudStatus: `Feature: Fillet R${radiusMm}`,
+        statusMessage: `Feature: Fillet R${radiusMm}`,
       });
     },
 
@@ -1370,7 +1370,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           ? activeFeatureId
           : null;
       if (!srcId) {
-        set({ cloudStatus: "Select a solid feature, then Chamfer" });
+        set({ statusMessage: "Select a solid feature, then Chamfer" });
         return;
       }
       const chamfer = createChamferFeature(srcId, distanceMm);
@@ -1378,7 +1378,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: chamfer.id,
         mode: "3d",
-        cloudStatus: `Feature: Chamfer ${distanceMm} mm`,
+        statusMessage: `Feature: Chamfer ${distanceMm} mm`,
       });
     },
 
@@ -1391,7 +1391,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           ? activeFeatureId
           : null;
       if (!srcId) {
-        set({ cloudStatus: "Select a solid feature, then Pattern" });
+        set({ statusMessage: "Select a solid feature, then Pattern" });
         return;
       }
       const pattern = createPatternFeature(
@@ -1405,7 +1405,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: pattern.id,
         mode: "3d",
-        cloudStatus: `Feature: Pattern ${pattern.countX}×${pattern.countY}`,
+        statusMessage: `Feature: Pattern ${pattern.countX}×${pattern.countY}`,
       });
     },
 
@@ -1415,7 +1415,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         (id) => doc.features?.[id]?.kind === "sketch",
       );
       if (ids.length < 2) {
-        set({ cloudStatus: "Loft needs ≥2 sketch features" });
+        set({ statusMessage: "Loft needs ≥2 sketch features" });
         return;
       }
       const loft = createLoftFeature(ids, ruled);
@@ -1423,18 +1423,18 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: loft.id,
         mode: "3d",
-        cloudStatus: `Feature: Loft ${ids.length} profiles`,
+        statusMessage: `Feature: Loft ${ids.length} profiles`,
       });
     },
 
     addSweepFromSelection: (profileSketchId, pathEntityIds) => {
       const { doc, commit } = get();
       if (doc.features?.[profileSketchId]?.kind !== "sketch") {
-        set({ cloudStatus: "Sweep needs a profile sketch" });
+        set({ statusMessage: "Sweep needs a profile sketch" });
         return;
       }
       if (pathEntityIds.length === 0) {
-        set({ cloudStatus: "Sweep needs a path selection" });
+        set({ statusMessage: "Sweep needs a path selection" });
         return;
       }
       const sweep = createSweepFeature(profileSketchId, pathEntityIds);
@@ -1442,14 +1442,14 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: sweep.id,
         mode: "3d",
-        cloudStatus: "Feature: Sweep",
+        statusMessage: "Feature: Sweep",
       });
     },
 
     addPipeFromSelection: (pathEntityIds, radiusMm) => {
       const { doc, commit } = get();
       if (pathEntityIds.length === 0) {
-        set({ cloudStatus: "Pipe needs a path selection" });
+        set({ statusMessage: "Pipe needs a path selection" });
         return;
       }
       const pipe = createPipeFeature(pathEntityIds, radiusMm);
@@ -1457,7 +1457,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: pipe.id,
         mode: "3d",
-        cloudStatus: `Feature: Pipe R${radiusMm}`,
+        statusMessage: `Feature: Pipe R${radiusMm}`,
       });
     },
 
@@ -1470,7 +1470,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           ? activeFeatureId
           : null;
       if (!srcId) {
-        set({ cloudStatus: "Select a solid feature, then Mirror" });
+        set({ statusMessage: "Select a solid feature, then Mirror" });
         return;
       }
       const mirror = createMirrorFeature(srcId, plane);
@@ -1478,7 +1478,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: mirror.id,
         mode: "3d",
-        cloudStatus: `Feature: Mirror ${plane}`,
+        statusMessage: `Feature: Mirror ${plane}`,
       });
     },
 
@@ -1491,7 +1491,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           ? activeFeatureId
           : null;
       if (!srcId) {
-        set({ cloudStatus: "Select a solid feature, then Shell" });
+        set({ statusMessage: "Select a solid feature, then Shell" });
         return;
       }
       const shell = createShellFeature(srcId, thicknessMm);
@@ -1499,7 +1499,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: shell.id,
         mode: "3d",
-        cloudStatus: `Feature: Shell ${thicknessMm} mm`,
+        statusMessage: `Feature: Shell ${thicknessMm} mm`,
       });
     },
 
@@ -1512,7 +1512,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           ? activeFeatureId
           : null;
       if (!srcId) {
-        set({ cloudStatus: "Select a solid feature, then Thicken" });
+        set({ statusMessage: "Select a solid feature, then Thicken" });
         return;
       }
       const th = createThickenFeature(srcId, distanceMm);
@@ -1520,7 +1520,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: th.id,
         mode: "3d",
-        cloudStatus: `Feature: Thicken ${distanceMm} mm`,
+        statusMessage: `Feature: Thicken ${distanceMm} mm`,
       });
     },
 
@@ -1533,7 +1533,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           ? activeFeatureId
           : null;
       if (!srcId) {
-        set({ cloudStatus: "Select a solid feature, then Draft" });
+        set({ statusMessage: "Select a solid feature, then Draft" });
         return;
       }
       const draft = createDraftFeature(srcId, angleDeg, direction);
@@ -1541,7 +1541,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: draft.id,
         mode: "3d",
-        cloudStatus: `Feature: Draft ${angleDeg}°`,
+        statusMessage: `Feature: Draft ${angleDeg}°`,
       });
     },
 
@@ -1554,7 +1554,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           ? activeFeatureId
           : null;
       if (!srcId) {
-        set({ cloudStatus: "Select a solid feature, then Hole" });
+        set({ statusMessage: "Select a solid feature, then Hole" });
         return;
       }
       const customFrame = layerIsCustom(doc, activeLayerId)
@@ -1574,7 +1574,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: hole.id,
         mode: "3d",
-        cloudStatus: `Feature: Hole Ø${diameterMm}`,
+        statusMessage: `Feature: Hole Ø${diameterMm}`,
       });
     },
 
@@ -1582,17 +1582,17 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       const { doc, selectedFace, selectedFaceInfo, commit } = get();
       if (!selectedFace) {
         set({
-          cloudStatus: "Pick a face (Face filter), then enter distance",
+          statusMessage: "Pick a face (Face filter), then enter distance",
         });
         return;
       }
       if (!Number.isFinite(distanceMm) || Math.abs(distanceMm) < 1e-9) {
-        set({ cloudStatus: "Distance must be non-zero" });
+        set({ statusMessage: "Distance must be non-zero" });
         return;
       }
       const src = doc.features?.[selectedFace.featureId];
       if (!src || !isSolidFeature(src)) {
-        set({ cloudStatus: "Face source solid missing" });
+        set({ statusMessage: "Face source solid missing" });
         return;
       }
       const kindHint = selectedFaceInfo?.kind
@@ -1609,7 +1609,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         activeFeatureId: feat.id,
         mode: "3d",
         activeTool: "select",
-        cloudStatus: `Feature: ${feat.name} ${distanceMm} mm${kindHint}`,
+        statusMessage: `Feature: ${feat.name} ${distanceMm} mm${kindHint}`,
       });
     },
 
@@ -1617,18 +1617,18 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       const { doc, selectedEdge, commit } = get();
       if (!selectedEdge) {
         set({
-          cloudStatus: "Pick an edge (Edge filter), then enter dx dy dz",
+          statusMessage: "Pick an edge (Edge filter), then enter dx dy dz",
         });
         return;
       }
       const len = Math.hypot(delta.x, delta.y, delta.z);
       if (!Number.isFinite(len) || len < 1e-9) {
-        set({ cloudStatus: "Delta must be non-zero" });
+        set({ statusMessage: "Delta must be non-zero" });
         return;
       }
       const src = doc.features?.[selectedEdge.featureId];
       if (!src || !isSolidFeature(src)) {
-        set({ cloudStatus: "Edge source solid missing" });
+        set({ statusMessage: "Edge source solid missing" });
         return;
       }
       const feat = createEdgeMoveFeature(
@@ -1642,27 +1642,27 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         activeFeatureId: feat.id,
         mode: "3d",
         activeTool: "select",
-        cloudStatus: `Feature: Edge move (${delta.x},${delta.y},${delta.z})`,
+        statusMessage: `Feature: Edge move (${delta.x},${delta.y},${delta.z})`,
       });
     },
 
     addImprintOnSelected: (sketchId, distanceMm) => {
       const { doc, selectedFace, commit } = get();
       if (!selectedFace) {
-        set({ cloudStatus: "Pick a planar face, then imprint" });
+        set({ statusMessage: "Pick a planar face, then imprint" });
         return;
       }
       if (doc.features?.[sketchId]?.kind !== "sketch") {
-        set({ cloudStatus: "Imprint needs a sketch feature id" });
+        set({ statusMessage: "Imprint needs a sketch feature id" });
         return;
       }
       if (!Number.isFinite(distanceMm) || Math.abs(distanceMm) < 1e-9) {
-        set({ cloudStatus: "Distance must be non-zero" });
+        set({ statusMessage: "Distance must be non-zero" });
         return;
       }
       const src = doc.features?.[selectedFace.featureId];
       if (!src || !isSolidFeature(src)) {
-        set({ cloudStatus: "Face source solid missing" });
+        set({ statusMessage: "Face source solid missing" });
         return;
       }
       const feat = createImprintFeature(
@@ -1677,7 +1677,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         activeFeatureId: feat.id,
         mode: "3d",
         activeTool: "select",
-        cloudStatus: `Feature: Imprint ${distanceMm} mm`,
+        statusMessage: `Feature: Imprint ${distanceMm} mm`,
       });
     },
 
@@ -1693,7 +1693,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           activeFeatureId: feat.id,
           mode: "3d",
           activeTool: "select",
-          cloudStatus: "Feature: NURBS surface — edit CVs in Features panel",
+          statusMessage: "Feature: NURBS surface — edit CVs in Features panel",
         });
         return;
       }
@@ -1703,7 +1703,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       if (mode === "fill") {
         const continuity = opts.fillContinuity ?? "G0";
         if (ids.length < 1 && continuity === "G0") {
-          set({ cloudStatus: "Fill surface needs a closed boundary sketch" });
+          set({ statusMessage: "Fill surface needs a closed boundary sketch" });
           return;
         }
         const feat = createSurfaceFeature("fill", {
@@ -1719,7 +1719,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           mode: "3d",
           activeTool: "select",
           selectionFilter: continuity === "G0" ? get().selectionFilter : "face",
-          cloudStatus:
+          statusMessage:
             continuity === "G0"
               ? `Feature: Fill surface (${ids.length} sketch(es))`
               : "Feature: Fill G1/G2 — pick wall faces, Add support in Features",
@@ -1728,7 +1728,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       }
       if (mode === "extrude") {
         if (ids.length < 1) {
-          set({ cloudStatus: "Extrude surface needs a sketch" });
+          set({ statusMessage: "Extrude surface needs a sketch" });
           return;
         }
         const feat = createSurfaceFeature("extrude", {
@@ -1741,12 +1741,12 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           activeFeatureId: feat.id,
           mode: "3d",
           activeTool: "select",
-          cloudStatus: `Feature: Extrude surface ${feat.depthMm} mm`,
+          statusMessage: `Feature: Extrude surface ${feat.depthMm} mm`,
         });
         return;
       }
       if (ids.length < 2) {
-        set({ cloudStatus: "Ruled/loft surface needs ≥2 sketches" });
+        set({ statusMessage: "Ruled/loft surface needs ≥2 sketches" });
         return;
       }
       const feat = createSurfaceFeature(mode, {
@@ -1759,7 +1759,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         activeFeatureId: feat.id,
         mode: "3d",
         activeTool: "select",
-        cloudStatus: `Feature: ${feat.name} (${ids.length} profiles)`,
+        statusMessage: `Feature: ${feat.name} (${ids.length} profiles)`,
       });
     },
 
@@ -1771,7 +1771,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       const terminals = listTerminalSolidIds(doc, { skipIds });
       if (terminals.length < 2) {
         set({
-          cloudStatus: `Need ≥2 independent bodies to fuse (have ${terminals.length})`,
+          statusMessage: `Need ≥2 independent bodies to fuse (have ${terminals.length})`,
         });
         return;
       }
@@ -1787,7 +1787,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: acc,
         mode: "3d",
-        cloudStatus: `Fused ${terminals.length} bodies`,
+        statusMessage: `Fused ${terminals.length} bodies`,
       });
     },
 
@@ -1837,7 +1837,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
             f.kind === "surface"),
       );
       if (candidates.length < 2) {
-        set({ cloudStatus: "Need 2 solid features for boolean" });
+        set({ statusMessage: "Need 2 solid features for boolean" });
         return;
       }
       const a = candidates[candidates.length - 2]!;
@@ -1847,7 +1847,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       set({
         activeFeatureId: bool.id,
         mode: "3d",
-        cloudStatus: `Feature: ${bool.name}`,
+        statusMessage: `Feature: ${bool.name}`,
       });
     },
 
@@ -1875,17 +1875,17 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       const { doc, commit, selectedFace, activeFeatureId } = get();
       const id = featureId ?? activeFeatureId;
       if (!id) {
-        set({ cloudStatus: "Select a fill feature first" });
+        set({ statusMessage: "Select a fill feature first" });
         return;
       }
       const f = doc.features?.[id];
       if (!f || f.kind !== "surface" || f.mode !== "fill") {
-        set({ cloudStatus: "Active feature is not a fill surface" });
+        set({ statusMessage: "Active feature is not a fill surface" });
         return;
       }
       if (!selectedFace) {
         set({
-          cloudStatus: "Pick a face (Face filter), then Add support",
+          statusMessage: "Pick a face (Face filter), then Add support",
           selectionFilter: "face",
         });
         return;
@@ -1898,7 +1898,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
             s.faceKey === selectedFace.faceKey,
         )
       ) {
-        set({ cloudStatus: "Face already in support list" });
+        set({ statusMessage: "Face already in support list" });
         return;
       }
       if (
@@ -1906,7 +1906,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         existing[0]!.featureId !== selectedFace.featureId
       ) {
         set({
-          cloudStatus:
+          statusMessage:
             "All support faces must be on the same solid for G1/G2 fill",
         });
         return;
@@ -1931,7 +1931,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         }),
       );
       set({
-        cloudStatus: `Fill support +1 (${supportFaces.length}) · ${fillContinuity}`,
+        statusMessage: `Fill support +1 (${supportFaces.length}) · ${fillContinuity}`,
       });
     },
 
@@ -1945,18 +1945,18 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       } = get();
       const id = featureId ?? activeFeatureId;
       if (!id) {
-        set({ cloudStatus: "Select a face/edge feature to rebind" });
+        set({ statusMessage: "Select a face/edge feature to rebind" });
         return;
       }
       const f = doc.features?.[id];
       if (!f) {
-        set({ cloudStatus: "Feature missing" });
+        set({ statusMessage: "Feature missing" });
         return;
       }
       if (f.kind === "faceOffset" || f.kind === "imprint") {
         if (!selectedFace) {
           set({
-            cloudStatus: "Pick a face (Face filter), then Rebind",
+            statusMessage: "Pick a face (Face filter), then Rebind",
             selectionFilter: "face",
           });
           return;
@@ -1970,14 +1970,14 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           }),
         );
         set({
-          cloudStatus: `Rebound ${f.kind} → face ${selectedFace.faceKey}`,
+          statusMessage: `Rebound ${f.kind} → face ${selectedFace.faceKey}`,
         });
         return;
       }
       if (f.kind === "edgeMove") {
         if (!selectedEdge) {
           set({
-            cloudStatus: "Pick an edge (Edge filter), then Rebind",
+            statusMessage: "Pick an edge (Edge filter), then Rebind",
             selectionFilter: "edge",
           });
           return;
@@ -1991,11 +1991,11 @@ export const useCadStore = create<CadCoreState>((set, get) => {
           }),
         );
         set({
-          cloudStatus: `Rebound edge move → edge ${selectedEdge.edgeKey}`,
+          statusMessage: `Rebound edge move → edge ${selectedEdge.edgeKey}`,
         });
         return;
       }
-      set({ cloudStatus: "Rebind only applies to face offset / edge move / imprint" });
+      set({ statusMessage: "Rebind only applies to face offset / edge move / imprint" });
     },
 
     deleteFeature: (id) => {
@@ -2022,14 +2022,14 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       commit(rollbackToFeature(doc, id));
       set({
         activeFeatureId: id,
-        cloudStatus: "Rolled back: suppressed features after this one",
+        statusMessage: "Rolled back: suppressed features after this one",
       });
     },
 
     clearAllFeatureSuppression: () => {
       const { doc, commit } = get();
       commit(clearFeatureSuppression(doc));
-      set({ cloudStatus: "All features unsuppressed" });
+      set({ statusMessage: "All features unsuppressed" });
     },
 
     setActiveFeatureId: (activeFeatureId) => {
@@ -2116,7 +2116,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         selectionFilter: selectionFilterForLayerCreatePick(kind, current),
         selectedFace: kind === "face" ? null : get().selectedFace,
         selectedFaceInfo: kind === "face" ? null : get().selectedFaceInfo,
-        cloudStatus:
+        statusMessage:
           kind === "face"
             ? "Pick a planar face for the new layer (Esc cancels)"
             : "Pick 3 points for the new layer (Esc cancels)",

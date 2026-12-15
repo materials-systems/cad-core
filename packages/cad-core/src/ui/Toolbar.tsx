@@ -21,7 +21,7 @@ import { useMessages } from "../i18n";
 import { cn } from "../lib/utils";
 import { downloadJson } from "../io/json";
 import { downloadPdf, printDocumentPdf } from "../io/pdf";
-import { documentToSvg } from "../io/svg";
+import { shareOrDownloadSvg } from "../io/shareDrawing";
 import { useCadStore } from "../store/cadStore";
 import {
   TOOL_CATALOG,
@@ -69,7 +69,6 @@ export function Toolbar() {
   const undo = useCadStore((s) => s.undo);
   const redo = useCadStore((s) => s.redo);
   const setPaletteOpen = useCadStore((s) => s.setPaletteOpen);
-  const setCloudOpen = useCadStore((s) => s.setCloudOpen);
   const doc = useCadStore((s) => s.doc);
   const mode = useCadStore((s) => s.mode);
   const setMode = useCadStore((s) => s.setMode);
@@ -78,22 +77,7 @@ export function Toolbar() {
 
   const onSave = () => downloadJson(doc);
   const onShare = async () => {
-    const svg = documentToSvg(doc);
-    const name = `${doc.name.replace(/[^\w.-]+/g, "_") || "drawing"}.svg`;
-    const file = new File([svg], name, { type: "image/svg+xml" });
-    try {
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: doc.name,
-          text: `${doc.name} — CAD drawing`,
-        });
-        return;
-      }
-    } catch {
-      /* user cancelled or share failed */
-    }
-    setCloudOpen(true);
+    await shareOrDownloadSvg(doc);
   };
   const onPrint = () => {
     void printDocumentPdf(doc).catch(() => {

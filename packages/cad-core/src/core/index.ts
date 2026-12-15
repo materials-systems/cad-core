@@ -9,6 +9,7 @@ export {
   applyDocumentNormalizers,
   applyDocumentPruneRefs,
   getExtensions,
+  hasCloudDrawer,
   mergeDocLifecycle,
   mergeStoreSlices,
   registerExtension,

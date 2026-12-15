@@ -1,5 +1,7 @@
 import { Command } from "cmdk";
 import { useEffect } from "react";
+import { hasCloudDrawer } from "../core/extensions/registry";
+import { useExtensions } from "../core/slots/useExtensions";
 import { downloadDxf } from "../io/dxf";
 import { downloadJson, parseDocumentJson } from "../io/json";
 import { downloadPdf, printDocumentPdf } from "../io/pdf";
@@ -22,6 +24,8 @@ export function CommandPalette() {
   const toggleOrtho = useCadStore((s) => s.toggleOrtho);
   const focusDrawing = useCadStore((s) => s.focusDrawing);
   const setCloudOpen = useCadStore((s) => s.setCloudOpen);
+  useExtensions();
+  const showCloudProjects = hasCloudDrawer();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -218,9 +222,11 @@ export function CommandPalette() {
             >
               Print PDF…
             </Command.Item>
-            <Command.Item onSelect={() => run(() => setCloudOpen(true))}>
-              Cloud projects…
-            </Command.Item>
+            {showCloudProjects && (
+              <Command.Item onSelect={() => run(() => setCloudOpen(true))}>
+                Cloud projects…
+              </Command.Item>
+            )}
           </Command.Group>
         </Command.List>
       </Command>

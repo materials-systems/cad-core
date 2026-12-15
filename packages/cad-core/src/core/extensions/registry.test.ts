@@ -3,6 +3,7 @@ import type { CadDocument } from "../../domain/types";
 import {
   applyDocumentNormalizers,
   getExtensions,
+  hasCloudDrawer,
   mergeDocLifecycle,
   mergeStoreSlices,
   registerExtension,
@@ -120,5 +121,13 @@ describe("extension registry", () => {
         storeSlice: () => ({ extra: 1 }),
       }),
     ).toThrow(/storeSlice must be registered before cadStore is created/);
+  });
+
+  it("hasCloudDrawer is false until an extension provides ShellExtras", () => {
+    expect(hasCloudDrawer()).toBe(false);
+    registerExtension({ id: "header", Header: () => null });
+    expect(hasCloudDrawer()).toBe(false);
+    registerExtension({ id: "cloud", ShellExtras: () => null });
+    expect(hasCloudDrawer()).toBe(true);
   });
 });

@@ -1071,7 +1071,7 @@ export function CadCanvas() {
       // Fall through to normal select when picking profiles for revolve
       // and no line was hit (unless explicitly picking axis for a feature).
       if (state.pickingRevolveAxisFeatureId) {
-        state.setCloudStatus("Click a sketch line for the revolve axis");
+        state.setStatusMessage("Click a sketch line for the revolve axis");
         return;
       }
     }

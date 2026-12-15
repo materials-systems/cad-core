@@ -83,7 +83,7 @@ export type BomItem = {
   entityIds: string[];
   featureIds: string[];
   notes?: string;
-  /** Where the row came from when imported (opaque product/plugin string). */
+  /** Where the row came from when imported (opaque host/plugin string). */
   source?: string;
   sourceRef?: string;
 };

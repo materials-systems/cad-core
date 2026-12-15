@@ -26,6 +26,10 @@ changing runtime behaviour.
   to THIRD_PARTY_NOTICES and shipped with the kernel package.
 - `PUBLISHING.md`, `CHANGELOG.md` (0.1.0), and a manual
   `workflow_dispatch` publish workflow (secret `NPM_TOKEN`).
+- npm org **`materialssystems`** exists. `@materialssystems/cad-kernel@0.1.0`
+  is published. `@materialssystems/cad-core@0.1.0` was submitted with npm
+  **staged publishing** and is waiting on maintainer 2FA approval on
+  npmjs.com.
 
 ## Files that matter
 
@@ -40,16 +44,16 @@ changing runtime behaviour.
 
 ## Next 2 steps
 
-1. Create the npm org `materialssystems`, add `NPM_TOKEN` to the GitHub
-   repo, and publish **0.1.0** in order (kernel, then cad-core). Do not
-   tag or auto-publish from this PR.
+1. Maintainer: if a cad-core 0.1.0 stage was submitted from an older
+   tree, reject it and `npm stage publish` again from this tree (Share
+   fallback + `statusMessage` belong in 0.1.0). Then approve with 2FA
+   on npmjs.com. Confirm with
+   `npm view @materialssystems/cad-core dist-tags`.
 2. Smoke-test a host app: `npm install @materialssystems/cad-core` and
    mount the shell with Vite (`fonts`, `styles.css`, `mountCadApp`).
 
 ## Open questions
 
-- Does the npm org `materialssystems` already exist, and who has
-  publish rights?
 - Should `@materialssystems/cad-kernel` stay a separately published
   package, or exist only as files inside cad-core after the first
   release?

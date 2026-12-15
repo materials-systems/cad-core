@@ -10,7 +10,7 @@ const extensions: CadExtension[] = [];
 const listeners = new Set<() => void>();
 /**
  * Set when `mergeStoreSlices` runs (cadStore `create()`).
- * Product `main.tsx` must import `product/bootstrap` before any module that
+ * Hosts must register `storeSlice` extensions before any module that
  * evaluates `cadStore`, so slices are registered first.
  */
 let storeCreated = false;
@@ -22,7 +22,7 @@ function notify(): void {
 export function registerExtension(extension: CadExtension): void {
   if (extension.storeSlice && storeCreated) {
     const message =
-      "storeSlice must be registered before cadStore is created. Import product/bootstrap from main.tsx before any module that imports cadStore.";
+      "storeSlice must be registered before cadStore is created. Register storeSlice extensions before any module that imports cadStore.";
     if (import.meta.env.DEV) {
       throw new Error(message);
     }
@@ -43,6 +43,11 @@ export function unregisterExtension(id: string): void {
 
 export function getExtensions(): readonly CadExtension[] {
   return extensions;
+}
+
+/** True when a host registered a floating panel (cloud project drawer). */
+export function hasCloudDrawer(): boolean {
+  return extensions.some((ext) => ext.ShellExtras != null);
 }
 
 export function subscribeExtensions(onChange: () => void): () => void {
@@ -96,9 +101,8 @@ export function getViewport3dHooks(): import("./types").Viewport3dHooks | undefi
 
 /**
  * Merge `storeSlice` factories from every registered extension.
- * Called once inside `cadStore` `create()`. Register slices (product
- * bootstrap) before that module evaluates — product `main.tsx` imports
- * bootstrap first; `apps/demo` never registers product slices.
+ * Called once inside `cadStore` `create()`. Register slices before that
+ * module evaluates. The demo app never registers extra slices.
  */
 export function mergeStoreSlices(
   set: Parameters<StoreSliceFactory>[0],

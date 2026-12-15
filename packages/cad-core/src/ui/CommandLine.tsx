@@ -243,7 +243,7 @@ export function CommandLine() {
         addChamferOnActive: state.addChamferOnActive,
         addMirrorOnActive: state.addMirrorOnActive,
         addPipeFromSelection: state.addPipeFromSelection,
-        setCloudStatus: state.setCloudStatus,
+        setStatusMessage: state.setStatusMessage,
         setMode: state.setMode,
         setTool: state.setTool,
       })
@@ -323,7 +323,7 @@ export function CommandLine() {
       const r = mm(trimmed);
       if (!r.ok || r.value <= 0) return;
       if (!state.pendingRevolveAxis) {
-        state.setCloudStatus("Pick a sketch line as the revolve axis first");
+        state.setStatusMessage("Pick a sketch line as the revolve axis first");
         return;
       }
       state.addRevolveFromSelection(Math.min(360, r.value), "none");

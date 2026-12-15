@@ -26,7 +26,7 @@ export type MacroStore = {
   addChamferOnActive: (distanceMm: number) => void;
   addMirrorOnActive: (plane?: SketchPlaneId) => void;
   addPipeFromSelection: (pathEntityIds: string[], radiusMm: number) => void;
-  setCloudStatus: (msg: string) => void;
+  setStatusMessage: (msg: string) => void;
   setMode: (mode: "2d" | "3d") => void;
   setTool: (tool: import("../domain/types").ToolId) => void;
 };
@@ -106,12 +106,12 @@ export function runCommandMacros(line: string, store: MacroStore): boolean {
     if (cmd === "RECT" || cmd === "RECTANGLE") {
       const parsed = parseArgs(args.slice(0, 2), scope);
       if (!parsed.ok || parsed.nums.length < 2) {
-        store.setCloudStatus(`RECT needs width height (${parsed.ok ? "args" : parsed.error})`);
+        store.setStatusMessage(`RECT needs width height (${parsed.ok ? "args" : parsed.error})`);
         return true;
       }
       const [w, h] = parsed.nums;
       if (w! <= 0 || h! <= 0) {
-        store.setCloudStatus("RECT sizes must be > 0");
+        store.setStatusMessage("RECT sizes must be > 0");
         return true;
       }
       const origin = store.cursorWorld ?? { x: 0, y: 0 };
@@ -122,7 +122,7 @@ export function runCommandMacros(line: string, store: MacroStore): boolean {
         store.activeLayerId,
       );
       if (!ent) {
-        store.setCloudStatus("RECT failed");
+        store.setStatusMessage("RECT failed");
         return true;
       }
       store.addCommittedEntity(ent);
@@ -135,12 +135,12 @@ export function runCommandMacros(line: string, store: MacroStore): boolean {
     if (cmd === "CIRCLE") {
       const parsed = parseArgs(args.slice(0, 1), scope);
       if (!parsed.ok || parsed.nums.length < 1) {
-        store.setCloudStatus(`CIRCLE needs radius`);
+        store.setStatusMessage(`CIRCLE needs radius`);
         return true;
       }
       const r = parsed.nums[0]!;
       if (r <= 0) {
-        store.setCloudStatus("CIRCLE radius must be > 0");
+        store.setStatusMessage("CIRCLE radius must be > 0");
         return true;
       }
       const c = store.cursorWorld ?? { x: 0, y: 0 };
@@ -151,7 +151,7 @@ export function runCommandMacros(line: string, store: MacroStore): boolean {
         store.activeLayerId,
       );
       if (!ent) {
-        store.setCloudStatus("CIRCLE failed");
+        store.setStatusMessage("CIRCLE failed");
         return true;
       }
       store.addCommittedEntity(ent);
@@ -164,7 +164,7 @@ export function runCommandMacros(line: string, store: MacroStore): boolean {
     if (cmd === "EXTRUDE" || cmd === "EXT") {
       const parsed = parseArgs(args.slice(0, 1), scope);
       if (!parsed.ok || parsed.nums.length < 1) {
-        store.setCloudStatus("EXTRUDE needs depth");
+        store.setStatusMessage("EXTRUDE needs depth");
         return true;
       }
       store.addExtrudeFromSelection(parsed.nums[0]!, "none");
@@ -175,7 +175,7 @@ export function runCommandMacros(line: string, store: MacroStore): boolean {
     if (cmd === "PATTERN" || cmd === "PAT") {
       const parsed = parseArgs(args, scope);
       if (!parsed.ok) {
-        store.setCloudStatus(parsed.error);
+        store.setStatusMessage(parsed.error);
         return true;
       }
       const n = parsed.nums;
@@ -194,7 +194,7 @@ export function runCommandMacros(line: string, store: MacroStore): boolean {
           50,
         );
       } else {
-        store.setCloudStatus("PATTERN needs cols rows [sx sy]");
+        store.setStatusMessage("PATTERN needs cols rows [sx sy]");
         return true;
       }
       messages.push("Pattern");
@@ -204,7 +204,7 @@ export function runCommandMacros(line: string, store: MacroStore): boolean {
     if (cmd === "FILLET") {
       const parsed = parseArgs(args.slice(0, 1), scope);
       if (!parsed.ok || parsed.nums.length < 1) {
-        store.setCloudStatus("FILLET needs radius");
+        store.setStatusMessage("FILLET needs radius");
         return true;
       }
       store.addFilletOnActive(parsed.nums[0]!);
@@ -215,7 +215,7 @@ export function runCommandMacros(line: string, store: MacroStore): boolean {
     if (cmd === "CHAMFER") {
       const parsed = parseArgs(args.slice(0, 1), scope);
       if (!parsed.ok || parsed.nums.length < 1) {
-        store.setCloudStatus("CHAMFER needs distance");
+        store.setStatusMessage("CHAMFER needs distance");
         return true;
       }
       store.addChamferOnActive(parsed.nums[0]!);
@@ -237,7 +237,7 @@ export function runCommandMacros(line: string, store: MacroStore): boolean {
     if (cmd === "PIPE") {
       const parsed = parseArgs(args.slice(0, 1), scope);
       if (!parsed.ok || parsed.nums.length < 1) {
-        store.setCloudStatus("PIPE needs radius");
+        store.setStatusMessage("PIPE needs radius");
         return true;
       }
       store.addPipeFromSelection(store.selectedIds, parsed.nums[0]!);
@@ -246,19 +246,19 @@ export function runCommandMacros(line: string, store: MacroStore): boolean {
     }
 
     if (cmd === "HELP" || cmd === "?") {
-      store.setCloudStatus(
+      store.setStatusMessage(
         "Macros: RECT w h · CIRCLE r · EXTRUDE d · PATTERN cx cy [sx sy] · FILLET r · CHAMFER d · MIRROR [top|front|side] · PIPE r — chain with ;",
       );
       return true;
     }
 
     // Unknown command word — if first token looks like a tool name, don't claim it
-    store.setCloudStatus(`Unknown macro '${cmd}' — try HELP`);
+    store.setStatusMessage(`Unknown macro '${cmd}' — try HELP`);
     return true;
   }
 
   if (messages.length > 0) {
-    store.setCloudStatus(messages.join(" · "));
+    store.setStatusMessage(messages.join(" · "));
     store.setTool("select");
   }
   return true;
