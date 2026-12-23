@@ -13,7 +13,23 @@ export {
   type CheckReport,
   type DrawingCheckResult,
 } from "./domain/checks";
-export type { CadDocument, CadEntity, TitleBlock } from "./domain/types";
+export type {
+  CadDocument,
+  CadEntity,
+  CadMaterial,
+  CadMaterialAssignment,
+  CadMaterialSnapshot,
+  MaterialLibraryConfig,
+  TitleBlock,
+} from "./domain/types";
+export {
+  DEFAULT_CAD_MATERIALS,
+  entityAcceptsMaterial,
+  estimatedBodyMassKg,
+  formatMassKg,
+  setBodyMaterial,
+  setEntityMaterial,
+} from "./domain/materials";
 export { documentToDxf } from "./io/dxf";
 export {
   formatDxfSkipReport,

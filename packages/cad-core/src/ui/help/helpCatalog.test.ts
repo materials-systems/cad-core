@@ -91,6 +91,7 @@ describe("help catalog", () => {
       "constraint",
       "solid",
       "boolean3d",
+      "view",
       "layers",
       "appbar",
     ]);

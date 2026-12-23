@@ -7,8 +7,14 @@ import {
   DEFAULT_BODY_COLOR,
   bodyColorOf,
   faceColorOf,
+  normalizeCssHex,
   resolveFaceDisplayColor,
 } from "./appearance";
+import {
+  estimatedBodyMassKg,
+  resolveBodyMaterial,
+  type CadMaterial,
+} from "./materials";
 import {
   featureLabel,
   featureParentId,
@@ -65,6 +71,8 @@ export type InspectorBodyView = {
   faceCount: number | null;
   color: string;
   colorIsCustom: boolean;
+  material: CadMaterial | null;
+  estimatedMassKg: number | null;
 };
 
 export type InspectorFaceView = {
@@ -106,6 +114,9 @@ export type InspectorMultiView = {
   color: string;
   colorIsCustom: boolean;
   canColor: boolean;
+  material: CadMaterial | null;
+  estimatedMassKg: number | null;
+  canAssignMaterial: boolean;
 };
 
 export type InspectorSelectionView =
@@ -331,7 +342,11 @@ export function inspectBody(
   if (!f || !isSolidFeature(f)) return null;
   const mesh = meshFor(opts?.meshes, featureId);
   const mass = opts?.bodyMassById?.[featureId];
-  const color = bodyColorOf(doc, featureId) ?? DEFAULT_BODY_COLOR;
+  const material = resolveBodyMaterial(doc, featureId);
+  const custom = bodyColorOf(doc, featureId);
+  const color =
+    custom ??
+    (material ? (normalizeCssHex(material.color) ?? material.color) : DEFAULT_BODY_COLOR);
   return {
     kind: "body",
     featureId,
@@ -343,7 +358,9 @@ export function inspectBody(
     bboxMm: mesh ? meshAabbMm(mesh) : null,
     faceCount: mesh ? faceCountFromGroups(mesh.faceGroups) : null,
     color,
-    colorIsCustom: !!bodyColorOf(doc, featureId),
+    colorIsCustom: !!custom,
+    material,
+    estimatedMassKg: estimatedBodyMassKg(mass?.volumeMm3 ?? null, material),
   };
 }
 
@@ -487,6 +504,28 @@ export function inspectMultiSelection(
       : !!faceColorOf(doc, i.featureId, i.faceKey),
   );
   const shared = colors.length > 0 && colors.every((c) => c === colors[0]);
+  const bodyMaterials = bodyIds.map((id) => resolveBodyMaterial(doc, id));
+  const sharedMat =
+    bodyMaterials.length > 0 &&
+    bodyMaterials.every((m) => (m?.id ?? null) === (bodyMaterials[0]?.id ?? null))
+      ? bodyMaterials[0]!
+      : null;
+  let estimatedMassKg: number | null = null;
+  if (bodyIds.length > 0) {
+    let sum = 0;
+    let any = false;
+    for (const id of bodyIds) {
+      const kg = estimatedBodyMassKg(
+        input.bodyMassById?.[id]?.volumeMm3 ?? null,
+        resolveBodyMaterial(doc, id),
+      );
+      if (kg != null) {
+        sum += kg;
+        any = true;
+      }
+    }
+    estimatedMassKg = any ? sum : null;
+  }
   return {
     kind: "multi",
     ...counts,
@@ -495,5 +534,8 @@ export function inspectMultiSelection(
     color: shared ? colors[0]! : DEFAULT_BODY_COLOR,
     colorIsCustom: custom && shared,
     canColor: colorables.length > 0,
+    material: sharedMat,
+    estimatedMassKg,
+    canAssignMaterial: bodyIds.length > 0,
   };
 }

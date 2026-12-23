@@ -31,11 +31,16 @@ import {
   type EntityField,
   type EntityFieldKind,
 } from "../domain/entityEdit";
+import {
+  entityAcceptsMaterial,
+  resolveEntityMaterial,
+} from "../domain/materials";
 import type { CadConstraint, CadEntity, LineStyle, Unit } from "../domain/types";
 import { STROKE_WIDTH_PRESETS_MM } from "../domain/types";
 import { useMessages } from "../i18n";
 import { useCadStore } from "../store/cadStore";
 import { groupGeomFields } from "./inspectorLayout";
+import { MaterialRow } from "./MaterialPicker";
 import { SheetControls } from "./SheetControls";
 
 function constraintTouches(
@@ -244,6 +249,8 @@ function BodyInspect({
   unit: Unit;
 }) {
   const setBodyColor = useCadStore((s) => s.setBodyColor);
+  const setBodyMaterial = useCadStore((s) => s.setBodyMaterial);
+  const msg = useMessages();
   return (
     <div className="entity-card">
       <div className="entity-card-head">
@@ -282,21 +289,23 @@ function BodyInspect({
           }
         />
       </PanelField>
-      <div className="inspector-pair">
-        <PanelField label="Faces" className="px-0">
-          <Readout
-            value={view.faceCount != null ? String(view.faceCount) : "—"}
-          />
-        </PanelField>
-        <PanelField label="Color" className="px-0">
-          <ColorRow
-            value={view.color}
-            custom={view.colorIsCustom}
-            onChange={(hex) => setBodyColor(view.featureId, hex)}
-            onReset={() => setBodyColor(view.featureId, null)}
-          />
-        </PanelField>
-      </div>
+      <PanelField label="Faces" className="px-0">
+        <Readout
+          value={view.faceCount != null ? String(view.faceCount) : "—"}
+        />
+      </PanelField>
+      <PanelField label={msg.ui.material} className="px-0">
+        <MaterialRow
+          assigned={view.material}
+          color={view.color}
+          colorIsCustom={view.colorIsCustom}
+          massKg={view.estimatedMassKg}
+          libraryUrl={view.material?.libraryUrl}
+          onAssign={(m) => setBodyMaterial(view.featureId, m)}
+          onColor={(hex) => setBodyColor(view.featureId, hex)}
+          onResetColor={() => setBodyColor(view.featureId, null)}
+        />
+      </PanelField>
     </div>
   );
 }
@@ -394,6 +403,8 @@ function MultiInspect({
   unit: Unit;
 }) {
   const setSceneAppearance = useCadStore((s) => s.setSceneAppearance);
+  const setSceneMaterial = useCadStore((s) => s.setSceneMaterial);
+  const msg = useMessages();
   const parts = [
     view.bodyCount
       ? `${view.bodyCount} ${view.bodyCount === 1 ? "body" : "bodies"}`
@@ -435,7 +446,20 @@ function MultiInspect({
           </PanelField>
         </>
       )}
-      {view.canColor && (
+      {view.canAssignMaterial && (
+        <PanelField label={msg.ui.material} className="px-0">
+          <MaterialRow
+            assigned={view.material}
+            color={view.color}
+            colorIsCustom={view.colorIsCustom}
+            massKg={view.estimatedMassKg}
+            onAssign={(m) => setSceneMaterial(m)}
+            onColor={(hex) => setSceneAppearance(hex)}
+            onResetColor={() => setSceneAppearance(null)}
+          />
+        </PanelField>
+      )}
+      {view.canColor && !view.canAssignMaterial && (
         <PanelField label="Color" className="px-0">
           <ColorRow
             value={view.color}
@@ -506,6 +530,8 @@ export function Inspector() {
   const renameDoc = useCadStore((s) => s.renameDoc);
   const setEntityLineStyle = useCadStore((s) => s.setEntityLineStyle);
   const setEntityStroke = useCadStore((s) => s.setEntityStroke);
+  const setSceneMaterial = useCadStore((s) => s.setSceneMaterial);
+  const setEntityMaterial = useCadStore((s) => s.setEntityMaterial);
   const removeConstraint = useCadStore((s) => s.removeConstraint);
   const updateConstraint = useCadStore((s) => s.updateConstraint);
   const resolveConstraints = useCadStore((s) => s.resolveConstraints);
@@ -631,6 +657,46 @@ export function Inspector() {
             </PanelField>
           </div>
         )}
+        {(() => {
+          const closed = selected.filter(
+            (e): e is CadEntity => !!e && entityAcceptsMaterial(e),
+          );
+          if (closed.length === 0) return null;
+          const first = closed[0]!;
+          const assigned = resolveEntityMaterial(first);
+          const shared = closed.every(
+            (e) => (e.materialId ?? null) === (first.materialId ?? null),
+          );
+          const color = assigned?.color ?? first.stroke ?? "#1a1a1a";
+          return (
+            <div className="entity-card">
+              <PanelField label={msg.ui.material} className="px-0">
+                <MaterialRow
+                  assigned={shared ? assigned : null}
+                  color={color}
+                  colorIsCustom={false}
+                  libraryUrl={assigned?.libraryUrl}
+                  onAssign={(m) => {
+                    if (closed.length === 1) setEntityMaterial(first.id, m);
+                    else setSceneMaterial(m);
+                  }}
+                  onColor={(hex) =>
+                    setEntityStroke(
+                      closed.map((e) => e.id),
+                      { stroke: hex },
+                    )
+                  }
+                  onResetColor={() =>
+                    setEntityStroke(
+                      closed.map((e) => e.id),
+                      { stroke: undefined },
+                    )
+                  }
+                />
+              </PanelField>
+            </div>
+          );
+        })()}
         {selected.map((e) => (
           <div key={e!.id} className="entity-card">
             <div className="entity-card-head">

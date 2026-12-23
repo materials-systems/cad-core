@@ -24,6 +24,10 @@ import {
   type Vec3 as FrameVec3,
 } from "../domain/planeFrame";
 import { entityToPath, entityToProfile } from "../domain/profiles";
+import {
+  MATERIAL_FILL_ALPHA,
+  resolveEntityMaterial,
+} from "../domain/materials";
 import { sheetExtentMm } from "../domain/sheet";
 import type { Vec2 } from "../domain/types";
 import { DEFAULT_SHEET } from "../domain/types";
@@ -60,6 +64,7 @@ import { pickItemsInRegion } from "./regionPick";
 import {
   DEFAULT_BODY_COLOR,
   bodyColorOf,
+  cssHexToNumber,
   faceColorOf,
 } from "../domain/appearance";
 import { useCadStore } from "../store/cadStore";
@@ -802,6 +807,7 @@ export function Viewport3D() {
     const meshes: THREE.Mesh[] = [];
     const edgeLines: THREE.Line[] = [];
     const sketchLines: THREE.Line[] = [];
+    const sketchFills: THREE.Mesh[] = [];
     const shellFaceOverlays: THREE.Mesh[] = [];
     let sheetMesh: THREE.Mesh | null = null;
     const layerPlaneObjs: THREE.Object3D[] = [];
@@ -887,6 +893,12 @@ export function Viewport3D() {
         (line.material as THREE.Material).dispose();
       }
       sketchLines.length = 0;
+      for (const fill of sketchFills) {
+        scene.remove(fill);
+        fill.geometry.dispose();
+        (fill.material as THREE.Material).dispose();
+      }
+      sketchFills.length = 0;
       disposeLayerPlanes();
       disposeSheet();
       pickEdges = null;
@@ -1072,6 +1084,37 @@ export function Viewport3D() {
         line.userData.isProfile = !!entityToProfile(e);
         scene.add(line);
         sketchLines.push(line);
+
+        const assigned = closed ? resolveEntityMaterial(e) : null;
+        if (assigned && path.length >= 3) {
+          const shape = new THREE.Shape();
+          shape.moveTo(path[0]!.x, path[0]!.y);
+          for (let i = 1; i < path.length; i++) {
+            shape.lineTo(path[i]!.x, path[i]!.y);
+          }
+          shape.closePath();
+          const fillGeo = new THREE.ShapeGeometry(shape);
+          const fillMat = new THREE.MeshBasicMaterial({
+            color: cssHexToNumber(assigned.color),
+            transparent: true,
+            opacity: MATERIAL_FILL_ALPHA,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          });
+          const fill = new THREE.Mesh(fillGeo, fillMat);
+          const origin = frameToWorld(frame, 0, 0, SKETCH_Z * 0.5);
+          fill.position.set(origin.x, origin.y, origin.z);
+          const basis = new THREE.Matrix4().makeBasis(
+            new THREE.Vector3(frame.u.x, frame.u.y, frame.u.z),
+            new THREE.Vector3(frame.v.x, frame.v.y, frame.v.z),
+            new THREE.Vector3(frame.n.x, frame.n.y, frame.n.z),
+          );
+          fill.quaternion.setFromRotationMatrix(basis);
+          fill.renderOrder = selected ? 10 : 9;
+          fill.userData.sketchEntityId = e.id;
+          scene.add(fill);
+          sketchFills.push(fill);
+        }
       }
       sketchLinesRef.current = sketchLines;
     };
@@ -2786,7 +2829,10 @@ export function Viewport3D() {
   }, [activeLayerId, planeMode, hasSolidFeatures, occtBuffers]);
 
   // Keep body highlight / appearance in sync when selection or colors change.
-  const appearanceSig = JSON.stringify(doc.appearance ?? null);
+  const appearanceSig = JSON.stringify({
+    a: doc.appearance ?? null,
+    m: doc.materials ?? null,
+  });
   useEffect(() => {
     paintSelection(solidMeshesRef.current, wireframe);
   }, [sceneSelection, appearanceSig, wireframe]);

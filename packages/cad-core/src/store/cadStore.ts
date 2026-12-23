@@ -113,6 +113,12 @@ import {
   setFaceColor as setDocFaceColor,
 } from "../domain/appearance";
 import {
+  entityAcceptsMaterial,
+  setBodyMaterial as setDocBodyMaterial,
+  setEntityMaterial as setDocEntityMaterial,
+  type CadMaterial,
+} from "../domain/materials";
+import {
   DEFAULT_CORE_SIMULATION,
   type CoreSimulationState,
 } from "./simulationStub";
@@ -284,6 +290,12 @@ export interface CadCoreState {
   clearSceneSelection: () => void;
   /** Color or reset every selected body/face in one undo step. */
   setSceneAppearance: (color: string | null) => void;
+  /** Assign or clear a material on a solid body (one undo step). */
+  setBodyMaterial: (featureId: string, material: CadMaterial | null) => void;
+  /** Assign or clear a material on a closed 2D outline (one undo step). */
+  setEntityMaterial: (entityId: string, material: CadMaterial | null) => void;
+  /** Assign the same material to every selected body / closed outline. */
+  setSceneMaterial: (material: CadMaterial | null) => void;
   setSelectedFace: (
     face: import("../domain/topology").FaceRef | null,
     info?: CadCoreState["selectedFaceInfo"],
@@ -1995,6 +2007,36 @@ export const useCadStore = create<CadCoreState>((set, get) => {
     setBodyColor: (featureId, color) => {
       const { doc, commit } = get();
       commit(setDocBodyColor(doc, featureId, color));
+    },
+
+    setBodyMaterial: (featureId, material) => {
+      const { doc, commit } = get();
+      commit(setDocBodyMaterial(doc, featureId, material));
+    },
+
+    setEntityMaterial: (entityId, material) => {
+      const { doc, commit } = get();
+      commit(setDocEntityMaterial(doc, entityId, material));
+    },
+
+    setSceneMaterial: (material) => {
+      const { doc, commit, sceneSelection, selectedIds } = get();
+      let next = doc;
+      const bodyIds = new Set(
+        sceneSelection
+          .filter((i) => i.kind === "body")
+          .map((i) => i.featureId),
+      );
+      for (const id of bodyIds) {
+        next = setDocBodyMaterial(next, id, material);
+      }
+      for (const id of selectedIds) {
+        const e = next.entities[id];
+        if (e && entityAcceptsMaterial(e)) {
+          next = setDocEntityMaterial(next, id, material);
+        }
+      }
+      if (next !== doc) commit(next);
     },
 
     setFaceColor: (featureId, faceKey, color) => {

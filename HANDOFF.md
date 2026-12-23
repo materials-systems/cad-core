@@ -1,5 +1,67 @@
 # HANDOFF
 
+## Material Assignment + pluggable Material Library (this PR)
+
+### Goal
+
+Let users assign materials to 3D bodies and closed 2D outlines instead of
+only a flat color. Keep cad-core 100% brand-neutral: built-in generic catalog,
+optional host `MaterialLibraryConfig` / `MaterialProvider` for a live library
+and browse link. Review-only PR; do not merge or publish.
+
+### Done so far
+
+- **Data model** — `CadMaterial` (`id`, `name`, `category`, `color`,
+  `roughness`, `metalness`, `opacity?`, `densityKgM3?`, `libraryUrl?`,
+  `metadata?`). Bodies store assignment on `doc.materials[featureId]`
+  (`materialId` + `materialSnapshot`); closed 2D entities store the same
+  fields on the entity. Host plugin extras on `doc.materials` are preserved.
+  Custom appearance color still overrides the swatch. Solid hashes ignore
+  materials.
+- **Built-in catalog** — Aluminum 6061, Mild Steel, Stainless Steel 304,
+  Brass, Oak Wood, Birch Plywood, ABS Plastic, Polycarbonate, Clear Glass,
+  Concrete, Silicone Rubber. Zero network.
+- **Pluggable provider** — `MaterialLibraryConfig` on `setCoreConfig`,
+  `CadShell` `materials` prop, and `MaterialProvider`. Hosts pass
+  `materials`, `searchMaterials`, `libraryUrl`, `libraryLabel`.
+- **Inspector** — compact Material row (swatch + name / Custom color / None),
+  searchable category-grouped picker, density readout, Browse link, live
+  estimated mass (`g`/`kg`) when volume + density are known. Custom color
+  picker stays beside the assignment.
+- **Rendering** — 3D `MeshPhysicalMaterial` uses assigned PBR (color,
+  roughness, metalness, opacity). Closed 2D outlines get a subtle tinted fill
+  in CadCanvas and a matching fill mesh in the 3D sketch overlay.
+- **i18n** — en / de / sv / fi / fr. Tests: assignment, JSON/undo
+  persistence, mass, closed vs open eligibility.
+
+### Files that matter
+
+- `packages/cad-core/src/domain/materials.ts` (+ `.test.ts`)
+- `packages/cad-core/src/domain/types.ts`, `features.ts`, `inspectorSelection.ts`
+- `packages/cad-core/src/ui/MaterialPicker.tsx`, `MaterialLibraryContext.tsx`,
+  `Inspector.tsx`
+- `packages/cad-core/src/viewports/solidAppearance.ts`, `Viewport3D.tsx`
+- `packages/cad-core/src/viewport/CadCanvas.tsx`
+- `packages/cad-core/src/store/cadStore.ts`, `core/config.ts`, `App.tsx`
+- `packages/cad-core/src/i18n/messages.ts`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Click a rectangle in 2D, assign Aluminum from the picker, confirm a
+   tinted fill, Undo restores None, JSON save/load keeps the snapshot.
+2. Extrude, assign Mild Steel, confirm PBR shading and mass in the
+   inspector; pick a custom color without unlinking; Clear material.
+
+### Open questions
+
+- Should face-level materials exist, or stay body-level + face color only
+  (current)?
+- When a host `searchMaterials` returns hits, should they replace the local
+  catalog filter or merge (current: merge unique ids)?
+
+---
+
 ## Section Slice View + Exploded View (this PR)
 
 ### Goal

@@ -5,11 +5,17 @@
 
 import * as THREE from "three";
 import {
+  bodyColorOf,
   cssHexToNumber,
+  DEFAULT_BODY_COLOR,
+  faceColorOf,
   knownFaceKeysFromGroups,
-  resolveBodyDisplayColor,
-  resolveFaceDisplayColor,
 } from "../domain/appearance";
+import {
+  materialPbr,
+  resolveBodyMaterial,
+  type MaterialPbr,
+} from "../domain/materials";
 import { faceKeyFromHash, forEachFaceGroup } from "../domain/topology";
 import type { CadDocument } from "../domain/types";
 import { retargetParkedOriginal } from "./parkedMaterials";
@@ -17,18 +23,54 @@ import { retargetParkedOriginal } from "./parkedMaterials";
 export const SOLID_COLOR = 0x6bcf8e;
 export const SOLID_SELECTED = 0x4a9eff;
 
-function makePhysical(hex: number, selected: boolean): THREE.MeshPhysicalMaterial {
+function makePhysical(
+  hex: number,
+  selected: boolean,
+  pbr?: MaterialPbr,
+): THREE.MeshPhysicalMaterial {
+  const opacity = pbr?.opacity ?? 1;
+  const metalness = pbr?.metalness ?? 0.22;
+  const roughness = pbr?.roughness ?? 0.38;
+  const glassLike = metalness < 0.05 && opacity < 0.85;
   return new THREE.MeshPhysicalMaterial({
     color: hex,
-    metalness: 0.22,
-    roughness: 0.38,
-    clearcoat: 0.35,
+    metalness,
+    roughness,
+    clearcoat: metalness > 0.4 ? 0.35 : 0,
     clearcoatRoughness: 0.4,
     side: THREE.DoubleSide,
     wireframe: false,
     emissive: selected ? 0x0a2860 : 0x000000,
     emissiveIntensity: selected ? 0.35 : 0,
+    transparent: opacity < 0.999,
+    opacity,
+    transmission: glassLike ? Math.max(0, 1 - opacity) : 0,
+    thickness: glassLike ? 1.2 : 0,
   });
+}
+
+function bodyPbr(doc: CadDocument, featureId: string): MaterialPbr | undefined {
+  const mat = resolveBodyMaterial(doc, featureId);
+  return mat ? materialPbr(mat) : undefined;
+}
+
+function bodyDisplayHex(doc: CadDocument, featureId: string): string {
+  const custom = bodyColorOf(doc, featureId);
+  if (custom) return custom;
+  const pbr = bodyPbr(doc, featureId);
+  if (pbr) return pbr.color;
+  return DEFAULT_BODY_COLOR;
+}
+
+function faceDisplayHex(
+  doc: CadDocument,
+  featureId: string,
+  faceKey: string,
+  known: Set<string>,
+): string {
+  const stored = faceColorOf(doc, featureId, faceKey);
+  if (stored && known.has(faceKey)) return stored;
+  return bodyDisplayHex(doc, featureId);
 }
 
 function disposeMaterials(
@@ -59,6 +101,7 @@ function applyGroups(
   geo: THREE.BufferGeometry,
   faceGroups: Int32Array,
   colorOf: (faceKey: string) => string,
+  pbr?: MaterialPbr,
 ): THREE.MeshPhysicalMaterial[] {
   geo.clearGroups();
   const index = new Map<string, number>();
@@ -68,7 +111,7 @@ function applyGroups(
     if (i == null) {
       i = materials.length;
       index.set(hex, i);
-      materials.push(makePhysical(cssHexToNumber(hex), false));
+      materials.push(makePhysical(cssHexToNumber(hex), false, pbr));
     }
     return i;
   };
@@ -93,37 +136,39 @@ export function paintSolidMesh(
   if (mesh.userData.simulationOverlay) return; // heatmap owns the display material
   const featureId = mesh.userData.featureId as string | undefined;
   if (!featureId) return;
-  mesh.userData.baseColor = cssHexToNumber(
-    resolveBodyDisplayColor(doc, featureId),
-  );
+  const pbr = bodyPbr(doc, featureId);
+  const body = bodyDisplayHex(doc, featureId);
+  mesh.userData.baseColor = cssHexToNumber(body);
   if (selected) {
     const geo = mesh.geometry;
     geo.clearGroups();
-    assignMaterials(mesh, makePhysical(SOLID_SELECTED, true));
+    assignMaterials(mesh, makePhysical(SOLID_SELECTED, true, pbr));
     return;
   }
   const groups = mesh.userData.faceGroups as Int32Array | undefined;
   const known = knownFaceKeysFromGroups(groups);
-  const body = resolveBodyDisplayColor(doc, featureId);
   if (!groups || groups.length < 3) {
     mesh.geometry.clearGroups();
-    assignMaterials(mesh, makePhysical(cssHexToNumber(body), false));
+    assignMaterials(mesh, makePhysical(cssHexToNumber(body), false, pbr));
     return;
   }
   let anyFaceOverride = false;
   for (const key of known) {
-    if (resolveFaceDisplayColor(doc, featureId, key, known) !== body) {
+    if (faceDisplayHex(doc, featureId, key, known) !== body) {
       anyFaceOverride = true;
       break;
     }
   }
   if (!anyFaceOverride) {
     mesh.geometry.clearGroups();
-    assignMaterials(mesh, makePhysical(cssHexToNumber(body), false));
+    assignMaterials(mesh, makePhysical(cssHexToNumber(body), false, pbr));
     return;
   }
-  const materials = applyGroups(mesh.geometry, groups, (faceKey) =>
-    resolveFaceDisplayColor(doc, featureId, faceKey, known),
+  const materials = applyGroups(
+    mesh.geometry,
+    groups,
+    (faceKey) => faceDisplayHex(doc, featureId, faceKey, known),
+    pbr,
   );
   assignMaterials(
     mesh,
