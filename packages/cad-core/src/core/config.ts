@@ -5,6 +5,8 @@
  * keep the extractable core free of product branding.
  */
 
+import type { MaterialLibraryConfig } from "../domain/types";
+
 export type LocaleCookieDomainFn = (hostname: string) => string;
 
 export type CoreConfig = {
@@ -28,6 +30,11 @@ export type CoreConfig = {
   onNewProject?: () => void;
   /** Core-only launch: load a JSON or ASCII DXF document string. */
   onOpenProjectJson?: (text: string, filename?: string) => void;
+  /**
+   * Optional host material library (catalog, search, browse URL).
+   * When omitted, cad-core uses the built-in generic catalog.
+   */
+  materialLibrary?: MaterialLibraryConfig;
 };
 
 const DEFAULT_CONFIG: CoreConfig = {

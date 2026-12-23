@@ -79,6 +79,26 @@ export {
 } from "./i18n";
 
 export type { CadDocument } from "./domain/types";
+export type {
+  CadMaterial,
+  CadMaterialAssignment,
+  CadMaterialCategory,
+  CadMaterialSnapshot,
+  MaterialLibraryConfig,
+} from "./domain/types";
+export {
+  DEFAULT_CAD_MATERIALS,
+  entityAcceptsMaterial,
+  estimatedBodyMassKg,
+  formatMassKg,
+  resolveBodyMaterial,
+  resolveEntityMaterial,
+  resolveMaterialLibrary,
+  setBodyMaterial,
+  setEntityMaterial,
+} from "./domain/materials";
+export { MaterialProvider, useMaterialLibrary } from "./ui/MaterialLibraryContext";
+export type { CadShellProps } from "./App";
 export { createDefaultDocument } from "./domain/document";
 export { migrateDocument } from "./domain/migrate";
 export { parseDocumentJson, documentToJson } from "./io/json";

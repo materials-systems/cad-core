@@ -7,6 +7,7 @@ import {
   createSketchFeature,
 } from "./features";
 import { setBodyColor, setFaceColor } from "./appearance";
+import { DEFAULT_CAD_MATERIALS, setBodyMaterial } from "./materials";
 import {
   faceAreaFromMesh,
   faceCountFromGroups,
@@ -111,6 +112,30 @@ describe("inspector selection selectors", () => {
     expect(view.faceCount).toBe(2);
     expect(view.color).toBe("#336699");
     expect(view.colorIsCustom).toBe(true);
+    expect(view.material).toBeNull();
+    expect(view.estimatedMassKg).toBeNull();
+  });
+
+  it("includes assigned material and estimated mass on a body", () => {
+    const { doc: base } = seededDoc();
+    const aluminum = DEFAULT_CAD_MATERIALS.find((m) => m.id === "aluminum-6061")!;
+    const assigned = setBodyMaterial(base, "feat-ex", aluminum);
+    const view = inspectSelection({
+      doc: assigned,
+      activeFeatureId: "feat-ex",
+      selectedFace: null,
+      selectedFaceInfo: null,
+      selectedIds: [],
+      bodyMassById: {
+        "feat-ex": { volumeMm3: 1000, areaMm2: 700 },
+      },
+    });
+    expect(view.kind).toBe("body");
+    if (view.kind !== "body") return;
+    expect(view.material?.id).toBe("aluminum-6061");
+    expect(view.color).toBe("#c0c5c9");
+    expect(view.colorIsCustom).toBe(false);
+    expect(view.estimatedMassKg).toBeCloseTo(0.0027, 8);
   });
 
   it("builds face details: type, area, normal, parent, color override", () => {

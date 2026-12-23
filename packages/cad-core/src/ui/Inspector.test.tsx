@@ -126,5 +126,7 @@ describe("Inspector density + field commit", () => {
     const area = screen.getByText("700.0 mm²");
     expect(volume.closest(".inspector-pair")).toBe(area.closest(".inspector-pair"));
     expect(screen.getByText("Seat pad")).toBeTruthy();
+    expect(screen.getByText("Material")).toBeTruthy();
+    expect(screen.getByText("None")).toBeTruthy();
   });
 });

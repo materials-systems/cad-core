@@ -48,6 +48,12 @@ import { constraintAnchor } from "../domain/constraints";
 import { drawTitleBlockDin6771 } from "./titleBlockDraw";
 import { sampleEllipse, samplePill } from "../domain/ellipsePill";
 import { sampleCatmullRom } from "../domain/spline";
+import {
+  cssHexToRgba,
+  isClosedOutlineEntity,
+  MATERIAL_FILL_ALPHA,
+  resolveEntityMaterial,
+} from "../domain/materials";
 import { getPoint, nearestPointRef } from "../domain/points";
 import { newId } from "../domain/ids";
 import { sheetExtentMm } from "../domain/sheet";
@@ -2499,15 +2505,22 @@ function strokeEntity(
     : highlighted
       ? 1.6
       : Math.max(1, (e.strokeWidthMm ?? 0.25) * vp.scale);
-  ctx.fillStyle = selected || highlighted ? "#0b5fff" : color;
+  const assigned = isClosedOutlineEntity(e) ? resolveEntityMaterial(e) : null;
+  ctx.fillStyle =
+    selected || highlighted
+      ? "#0b5fff"
+      : assigned
+        ? cssHexToRgba(assigned.color, MATERIAL_FILL_ALPHA)
+        : color;
   applyLineStyle(ctx, e.lineStyle ?? "solid", vp.scale);
+  const fillClosed = !!assigned && !selected && !highlighted;
 
   if (e.type === "line") {
     line(ctx, e.start, e.end, vp, w, h);
   } else if (e.type === "rect") {
-    rectPath(ctx, e.origin, e.width, e.height, vp, w, h);
+    rectPath(ctx, e.origin, e.width, e.height, vp, w, h, fillClosed);
   } else if (e.type === "circle") {
-    circlePath(ctx, e.center, e.radius, vp, w, h);
+    circlePath(ctx, e.center, e.radius, vp, w, h, fillClosed);
   } else if (e.type === "ellipse") {
     const ring = sampleEllipse(e.center, e.radiusX, e.radiusY, 64);
     if (ring.length >= 2) {
@@ -2519,6 +2532,7 @@ function strokeEntity(
         ctx.lineTo(p.x, p.y);
       }
       ctx.closePath();
+      if (fillClosed) ctx.fill();
       ctx.stroke();
     }
   } else if (e.type === "pill") {
@@ -2532,6 +2546,7 @@ function strokeEntity(
         ctx.lineTo(p.x, p.y);
       }
       ctx.closePath();
+      if (fillClosed) ctx.fill();
       ctx.stroke();
     }
   } else if (e.type === "dimension") {
@@ -2567,6 +2582,7 @@ function strokeEntity(
           ctx.lineTo(p.x, p.y);
         }
         if (e.closed) ctx.closePath();
+        if (fillClosed && e.closed) ctx.fill();
         ctx.stroke();
       }
       // Vertex ticks when selected
@@ -2611,7 +2627,20 @@ function strokeEntity(
   } else if (e.type === "spline") {
     if (e.controlPoints.length >= 2) {
       const samples = sampleCatmullRom(e.controlPoints, 16, !!e.closed);
-      strokePolylineScreen(ctx, samples, vp, w, h);
+      if (fillClosed && e.closed && samples.length >= 3) {
+        const first = worldToScreen(samples[0]!, vp, w, h);
+        ctx.beginPath();
+        ctx.moveTo(first.x, first.y);
+        for (let i = 1; i < samples.length; i++) {
+          const p = worldToScreen(samples[i]!, vp, w, h);
+          ctx.lineTo(p.x, p.y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        strokePolylineScreen(ctx, samples, vp, w, h);
+      }
     }
   } else {
     const _exhaustive: never = e;
@@ -2663,6 +2692,7 @@ function rectPath(
   vp: { center: Vec2; scale: number },
   w: number,
   h: number,
+  fill = false,
 ) {
   const p0 = worldToScreen(origin, vp, w, h);
   const p1 = worldToScreen(
@@ -2671,7 +2701,14 @@ function rectPath(
     w,
     h,
   );
-  ctx.strokeRect(p0.x, p1.y, p1.x - p0.x, p0.y - p1.y);
+  const x = p0.x;
+  const y = p1.y;
+  const rw = p1.x - p0.x;
+  const rh = p0.y - p1.y;
+  ctx.beginPath();
+  ctx.rect(x, y, rw, rh);
+  if (fill) ctx.fill();
+  ctx.stroke();
 }
 
 function circlePath(
@@ -2681,10 +2718,12 @@ function circlePath(
   vp: { center: Vec2; scale: number },
   w: number,
   h: number,
+  fill = false,
 ) {
   const c = worldToScreen(center, vp, w, h);
   ctx.beginPath();
   ctx.arc(c.x, c.y, radius * vp.scale, 0, Math.PI * 2);
+  if (fill) ctx.fill();
   ctx.stroke();
 }
 

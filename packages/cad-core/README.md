@@ -57,6 +57,32 @@ Engine modules are also available as subpath imports, for example
 Headless (no React editor) document APIs, including ASCII DXF import/export
 and drawing checks, are at `@materialssystems/cad-core/headless`.
 
+## Material assignment
+
+3D bodies and closed 2D outlines (circle, rectangle, ellipse, pill, closed
+polyline / polygon) can be assigned a material. cad-core ships a built-in
+generic catalog (metals, woods, polymers, glass, mineral, elastomer) so the
+picker works with no network. Hosts plug in a live library:
+
+```ts
+import { setCoreConfig, DEFAULT_CAD_MATERIALS } from "@materialssystems/cad-core";
+
+setCoreConfig({
+  materialLibrary: {
+    materials: DEFAULT_CAD_MATERIALS, // or your own CadMaterial[]
+    searchMaterials: (q) => fetchMaterials(q),
+    libraryUrl: "https://example.com/library",
+    libraryLabel: "Browse Material Library",
+  },
+});
+```
+
+Alternatively pass `materials={...}` to `CadShell`, or wrap with
+`MaterialProvider`. Documents store `materialId` plus a portable
+`materialSnapshot` (color, PBR, density). Custom body/stroke color still
+overrides the swatch; estimated mass is shown when volume and density are
+known. No product branding is hardcoded in cad-core.
+
 ## Opening drawings
 
 The editor **Open** action accepts JSON and ASCII DXF. Import maps LINE,

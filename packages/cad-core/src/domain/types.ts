@@ -78,6 +78,13 @@ type EntityBase = {
   stroke?: string;
   strokeWidthMm?: number;
   lineStyle?: LineStyle;
+  /**
+   * Assigned material from the generic catalog or a host library.
+   * Closed 2D outlines only; ignored on open curves.
+   */
+  materialId?: string;
+  /** Frozen visual/physical fields so a saved drawing stays portable. */
+  materialSnapshot?: CadMaterialSnapshot;
 };
 
 /** Bill-of-materials line linked to drawing entities and/or solid features. */
@@ -806,6 +813,67 @@ export type CadAppearance = {
   faces?: Record<string, string>;
 };
 
+/** Catalog / library grouping for the Material Picker. */
+export type CadMaterialCategory =
+  | "metal"
+  | "wood"
+  | "polymer"
+  | "glass"
+  | "mineral"
+  | "elastomer"
+  | "other";
+
+/**
+ * Brand-neutral material record. Hosts may extend `metadata` or supply their
+ * own catalog through `MaterialLibraryConfig` — cad-core never hardcodes a
+ * product library URL.
+ */
+export type CadMaterial = {
+  id: string;
+  name: string;
+  category: CadMaterialCategory;
+  /** Display / PBR base color (`#rrggbb`). */
+  color: string;
+  roughness: number;
+  metalness: number;
+  opacity?: number;
+  densityKgM3?: number;
+  /** Optional outbound link to a host material library page. */
+  libraryUrl?: string;
+  metadata?: Record<string, unknown>;
+};
+
+export type CadMaterialSnapshot = Pick<
+  CadMaterial,
+  | "id"
+  | "name"
+  | "color"
+  | "roughness"
+  | "metalness"
+  | "opacity"
+  | "densityKgM3"
+  | "libraryUrl"
+>;
+
+/** Per-body assignment stored on `CadDocument.materials[featureId]`. */
+export type CadMaterialAssignment = {
+  materialId?: string;
+  materialSnapshot?: CadMaterialSnapshot;
+  /** Host/plugin extras (preserved on round-trip). */
+  [key: string]: unknown;
+};
+
+/**
+ * Pluggable material library. Omit `materials` to use the built-in catalog.
+ * Hosts (Builder, etc.) pass a live list, search, and/or browse URL.
+ */
+export type MaterialLibraryConfig = {
+  materials?: CadMaterial[];
+  searchMaterials?: (query: string) => Promise<CadMaterial[]>;
+  libraryUrl?: string;
+  libraryLabel?: string;
+};
+
 export type CadDocument = {
   /** 1 = legacy; 2 = constraints + features */
   version: 1 | 2;
@@ -831,11 +899,11 @@ export type CadDocument = {
    */
   appearance?: CadAppearance;
   /**
-   * Optional per-body material assignment. Omitted on legacy documents.
-   * Opaque plugin data — hashFeatureSolid ignores this field. Product
-   * simulation code interprets the values.
+   * Optional per-body material assignment keyed by solid feature id.
+   * Omitted on legacy documents. Extra keys on each record are preserved
+   * for host plugins. hashFeatureSolid ignores this field.
    */
-  materials?: Record<string, unknown>;
+  materials?: Record<string, CadMaterialAssignment>;
 };
 
 export type ToolId =

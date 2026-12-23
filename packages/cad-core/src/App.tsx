@@ -20,8 +20,15 @@ import { Viewport3D } from "./viewports/Viewport3D";
 import { useMessages } from "./i18n";
 import { useCadStore } from "./store/cadStore";
 import { cn } from "./lib/utils";
+import type { MaterialLibraryConfig } from "./domain/types";
+import { MaterialProvider } from "./ui/MaterialLibraryContext";
 
-export default function App() {
+export type CadShellProps = {
+  /** Host material catalog / search / browse URL. Falls back to CoreConfig then the built-in catalog. */
+  materials?: MaterialLibraryConfig;
+};
+
+export default function App({ materials }: CadShellProps = {}) {
   const mode = useCadStore((s) => s.mode);
   const ui = useCadStore((s) => s.ui);
   const toggleLeftRail = useCadStore((s) => s.toggleLeftRail);
@@ -70,6 +77,7 @@ export default function App() {
   }, [mode]);
 
   return (
+    <MaterialProvider value={materials}>
     <TooltipProvider>
       <ChromeShellProvider>
         <div className="app-shell" ref={shellRef}>
@@ -128,5 +136,6 @@ export default function App() {
         </div>
       </ChromeShellProvider>
     </TooltipProvider>
+    </MaterialProvider>
   );
 }

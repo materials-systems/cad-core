@@ -26,6 +26,7 @@ import type {
   ThickenFeature,
   PlaneFrameJson,
 } from "./types";
+import { pruneBodyMaterials } from "./materials";
 
 export function createSketchFeature(
   profileEntityIds: string[],
@@ -589,7 +590,8 @@ export function removeFeature(
   const featureOrder = (doc.featureOrder ?? []).filter(
     (x) => features[x],
   );
-  return { ...doc, features, featureOrder };
+  const next: CadDocument = { ...doc, features, featureOrder };
+  return pruneBodyMaterials(next);
 }
 
 export function listFeatures(doc: CadDocument): CadFeature[] {

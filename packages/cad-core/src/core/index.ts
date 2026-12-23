@@ -32,6 +32,7 @@ export type {
   Viewport3dHooks,
   Viewport3dOverlayOpts,
 } from "./extensions/types";
+export type { MaterialLibraryConfig } from "../domain/types";
 export { HeaderSlot } from "./slots/HeaderSlot";
 export { LanguageSwitcher } from "./slots/LanguageSwitcher";
 export { ToolDisplaySwitcher } from "./slots/ToolDisplaySwitcher";
