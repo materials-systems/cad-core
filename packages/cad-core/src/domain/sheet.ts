@@ -1,13 +1,15 @@
 import {
-  DIN6771_H_MM,
-  DIN6771_W_MM,
   normalizeTitleBlock,
+  normalizeTitleBlockStyle,
+  titleBlockSize,
 } from "./titleBlock";
+import { normalizeSheetFrameStyle } from "./sheetFrame";
 import type {
   SheetOrientation,
   SheetSettings,
   SheetSize,
   TitleBlock,
+  TitleBlockStyle,
 } from "./types";
 import { SHEET_SIZE_MM } from "./types";
 
@@ -27,12 +29,15 @@ export function sheetExtentMm(
 }
 
 /**
- * Bottom-right DIN 6771-1 title block in sheet coords
- * (origin bottom-left of sheet, +Y up). Fixed 180×27 mm.
+ * Bottom-right title block in sheet coords
+ * (origin bottom-left of sheet, +Y up).
+ * DIN 6771-1 is 180×27 mm; ISO 7200 is 180 mm wide with unverified height.
+ * Right and bottom margins stay 10 mm (ISO 5457 other-edge margin).
  */
 export function titleBlockRect(
   size: SheetSize,
   orientation: SheetOrientation = "portrait",
+  style: TitleBlockStyle = "din6771",
 ): {
   x: number;
   y: number;
@@ -41,8 +46,7 @@ export function titleBlockRect(
 } {
   const { width } = sheetExtentMm(size, orientation);
   const margin = 10;
-  const w = DIN6771_W_MM;
-  const h = DIN6771_H_MM;
+  const { w, h } = titleBlockSize(style);
   return {
     x: Math.max(margin, width - w - margin),
     y: margin,
@@ -51,17 +55,25 @@ export function titleBlockRect(
   };
 }
 
-export function patchSheet(
-  sheet: SheetSettings,
-  patch: Partial<SheetSettings> & { titleBlock?: Partial<TitleBlock> },
-): SheetSettings {
+export type SheetPatch = Partial<Omit<SheetSettings, "titleBlock">> & {
+  titleBlock?: Partial<TitleBlock>;
+};
+
+export function patchSheet(sheet: SheetSettings, patch: SheetPatch): SheetSettings {
   const nextBlock = patch.titleBlock
     ? normalizeTitleBlock({ ...sheet.titleBlock, ...patch.titleBlock })
     : normalizeTitleBlock(sheet.titleBlock);
-  return {
+  const merged: SheetSettings = {
     ...sheet,
     orientation: sheet.orientation ?? "portrait",
     ...patch,
     titleBlock: nextBlock,
+  };
+  return {
+    ...merged,
+    titleBlockStyle: normalizeTitleBlockStyle(
+      patch.titleBlockStyle ?? sheet.titleBlockStyle,
+    ),
+    sheetFrame: normalizeSheetFrameStyle(patch.sheetFrame ?? sheet.sheetFrame),
   };
 }

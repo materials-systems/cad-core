@@ -1,6 +1,8 @@
 import { visibleEntities } from "../domain/document";
 import { samplePill } from "../domain/ellipsePill";
+import { computeSheetFrame, normalizeSheetFrameStyle } from "../domain/sheetFrame";
 import type { CadDocument, CadLayer, LineStyle } from "../domain/types";
+import { DEFAULT_SHEET } from "../domain/types";
 import { triggerDownload } from "./json";
 
 export {
@@ -300,6 +302,44 @@ export function documentToDxf(doc: CadDocument): string {
       }
       for (const p of pts) {
         push(lines, "11", n(p.x), "21", n(p.y), "31", "0");
+      }
+    }
+  }
+
+  const sheet = doc.sheet ?? DEFAULT_SHEET();
+  if (sheet.mode === "document") {
+    const geom = computeSheetFrame(
+      sheet.size,
+      sheet.orientation ?? "portrait",
+      normalizeSheetFrameStyle(sheet.sheetFrame),
+      {
+        grid: sheet.sheetFrameGrid !== false,
+        trimMarks: sheet.sheetFrameTrimMarks === true,
+      },
+    );
+    if (geom) {
+      for (const l of geom.lines) {
+        push(
+          lines,
+          "0",
+          "LINE",
+          "8",
+          "SHEET-FRAME",
+          "6",
+          "CONTINUOUS",
+          "10",
+          n(l.x1),
+          "20",
+          n(l.y1),
+          "30",
+          "0",
+          "11",
+          n(l.x2),
+          "21",
+          n(l.y2),
+          "31",
+          "0",
+        );
       }
     }
   }

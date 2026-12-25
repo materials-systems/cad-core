@@ -1,6 +1,7 @@
 import { applyDocumentNormalizers } from "../core/extensions/registry";
 import { normalizeDocumentShellFeatures } from "./features";
-import { normalizeTitleBlock } from "./titleBlock";
+import { normalizeSheetFrameStyle } from "./sheetFrame";
+import { normalizeTitleBlock, normalizeTitleBlockStyle } from "./titleBlock";
 import type { CadDocument } from "./types";
 import { DEFAULT_SHEET } from "./types";
 
@@ -36,6 +37,10 @@ export function migrateDocument(doc: CadDocument): CadDocument {
       ...baseSheet,
       orientation: baseSheet.orientation ?? "portrait",
       titleBlock: normalizeTitleBlock(baseSheet.titleBlock),
+      titleBlockStyle: normalizeTitleBlockStyle(baseSheet.titleBlockStyle),
+      sheetFrame: normalizeSheetFrameStyle(baseSheet.sheetFrame),
+      sheetFrameGrid: baseSheet.sheetFrameGrid !== false,
+      sheetFrameTrimMarks: baseSheet.sheetFrameTrimMarks === true,
     },
     materials: doc.materials,
   };

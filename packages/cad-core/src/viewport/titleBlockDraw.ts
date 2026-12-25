@@ -1,13 +1,36 @@
 import {
   DIN6771_H_MM,
   DIN6771_W_MM,
+  iso7200FieldLayout,
   normalizeTitleBlock,
+  normalizeTitleBlockStyle,
 } from "../domain/titleBlock";
 import { titleBlockRect } from "../domain/sheet";
 import type { SheetSettings } from "../domain/types";
 import type { Vec2 } from "../domain/types";
 
 type Vp = { center: Vec2; scale: number };
+
+export function drawTitleBlock(
+  ctx: CanvasRenderingContext2D,
+  sheet: SheetSettings,
+  worldToScreen: (
+    p: Vec2,
+    vp: Vp,
+    w: number,
+    h: number,
+  ) => Vec2,
+  vp: Vp,
+  canvasW: number,
+  canvasH: number,
+) {
+  const style = normalizeTitleBlockStyle(sheet.titleBlockStyle);
+  if (style === "iso7200") {
+    drawTitleBlockIso7200(ctx, sheet, worldToScreen, vp, canvasW, canvasH);
+    return;
+  }
+  drawTitleBlockDin6771(ctx, sheet, worldToScreen, vp, canvasW, canvasH);
+}
 
 /**
  * Draw DIN 6771-1 Schriftfeld (180×27 mm) in the sheet bottom-right.
@@ -191,6 +214,77 @@ export function drawTitleBlockDin6771(
 
   fillLabel("Blatt", 100, 18, 80);
   fillValue(f.sheet, 100, 25.5, 80, { align: "center" });
+}
+
+export function drawTitleBlockIso7200(
+  ctx: CanvasRenderingContext2D,
+  sheet: SheetSettings,
+  worldToScreen: (
+    p: Vec2,
+    vp: Vp,
+    w: number,
+    h: number,
+  ) => Vec2,
+  vp: Vp,
+  canvasW: number,
+  canvasH: number,
+) {
+  const layout = iso7200FieldLayout();
+  const tb = titleBlockRect(
+    sheet.size,
+    sheet.orientation ?? "portrait",
+    "iso7200",
+  );
+  const bl = worldToScreen({ x: tb.x, y: tb.y }, vp, canvasW, canvasH);
+  const tr = worldToScreen(
+    { x: tb.x + tb.w, y: tb.y + tb.h },
+    vp,
+    canvasW,
+    canvasH,
+  );
+  const ox = Math.min(bl.x, tr.x);
+  const oy = Math.min(bl.y, tr.y);
+  const pxPerMmX = Math.abs(tr.x - bl.x) / layout.width;
+  const pxPerMmY = Math.abs(tr.y - bl.y) / layout.height;
+  const f = normalizeTitleBlock(sheet.titleBlock);
+  const strokePx = Math.max(0.5, 0.25 * pxPerMmX);
+  const X = (mm: number) => ox + mm * pxPerMmX;
+  const Y = (mm: number) => oy + mm * pxPerMmY;
+  const W = (mm: number) => mm * pxPerMmX;
+  const H = (mm: number) => mm * pxPerMmY;
+  const labelPx = Math.max(6, Math.min(10, 1.6 * pxPerMmY));
+  const valuePx = Math.max(7, Math.min(13, 2.4 * pxPerMmY));
+  const pad = 0.6;
+
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(X(0), Y(0), W(layout.width), H(layout.height));
+  ctx.lineWidth = strokePx;
+  ctx.strokeStyle = "#111";
+  ctx.strokeRect(X(0), Y(0), W(layout.width), H(layout.height));
+
+  for (const cell of layout.cells) {
+    ctx.strokeRect(X(cell.x), Y(cell.y), W(cell.w), H(cell.h));
+    ctx.fillStyle = "#333";
+    ctx.font = `${labelPx}px ui-sans-serif, system-ui, sans-serif`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText(
+      truncate(ctx, cell.label, W(cell.w) - W(pad) * 2),
+      X(cell.x + pad),
+      Y(cell.y + 0.35),
+    );
+    const raw = f[cell.key];
+    const text = typeof raw === "string" ? raw : "";
+    if (!text) continue;
+    ctx.fillStyle = "#111";
+    ctx.font = `500 ${valuePx}px ui-sans-serif, system-ui, sans-serif`;
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(
+      truncate(ctx, text, W(cell.w) - W(pad) * 2),
+      X(cell.x + pad),
+      Y(cell.y + cell.h - 1.2),
+    );
+  }
 }
 
 function truncate(

@@ -2,18 +2,26 @@ import { titleBlockRect } from "../domain/sheet";
 import {
   DIN6771_H_MM,
   DIN6771_W_MM,
+  iso7200FieldLayout,
   normalizeTitleBlock,
+  normalizeTitleBlockStyle,
 } from "../domain/titleBlock";
 import type { SheetSettings } from "../domain/types";
 import { DEFAULT_SHEET } from "../domain/types";
 
 /**
- * DIN 6771-1 Schriftfeld as SVG in sheet coords (Y flipped like entity SVG).
- * Local layout: origin = top-left of block, +Y down (mm).
+ * Title block as SVG in sheet coords (Y flipped like entity SVG).
+ * DIN 6771-1 path is the historical renderer and must stay byte-identical
+ * for existing documents.
  */
 export function titleBlockToSvg(sheet: SheetSettings = DEFAULT_SHEET()): string {
   if (sheet.mode !== "document" || !sheet.showTitleBlock) return "";
+  const style = normalizeTitleBlockStyle(sheet.titleBlockStyle);
+  if (style === "iso7200") return iso7200ToSvg(sheet);
+  return din6771ToSvg(sheet);
+}
 
+function din6771ToSvg(sheet: SheetSettings): string {
   const tb = titleBlockRect(sheet.size, sheet.orientation ?? "portrait");
   const f = normalizeTitleBlock(sheet.titleBlock);
   const thick = 0.25;
@@ -104,6 +112,51 @@ export function titleBlockToSvg(sheet: SheetSettings = DEFAULT_SHEET()): string 
   ].filter(Boolean);
 
   return `<g class="title-block" transform="translate(${tx} ${ty})" stroke-linecap="square" stroke-linejoin="miter">
+    ${parts.join("\n    ")}
+  </g>`;
+}
+
+function iso7200ToSvg(sheet: SheetSettings): string {
+  const tb = titleBlockRect(
+    sheet.size,
+    sheet.orientation ?? "portrait",
+    "iso7200",
+  );
+  const f = normalizeTitleBlock(sheet.titleBlock);
+  const layout = iso7200FieldLayout();
+  const thick = 0.25;
+  const labelFs = 1.6;
+  const valueFs = 2.4;
+  const pad = 0.6;
+  const escape = (s: string) =>
+    s
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const parts: string[] = [
+    `<rect x="0" y="0" width="${layout.width}" height="${layout.height}" fill="#ffffff" stroke="#111" stroke-width="${thick}" />`,
+  ];
+  for (const cell of layout.cells) {
+    parts.push(
+      `<rect x="${cell.x}" y="${cell.y}" width="${cell.w}" height="${cell.h}" fill="none" stroke="#111" stroke-width="${thick}" />`,
+    );
+    parts.push(
+      `<text x="${cell.x + pad}" y="${cell.y + 1.45}" font-size="${labelFs}" fill="#333" font-family="sans-serif">${escape(cell.label)}</text>`,
+    );
+    const raw = f[cell.key];
+    const text = typeof raw === "string" ? raw : "";
+    if (text) {
+      parts.push(
+        `<text x="${cell.x + pad}" y="${cell.y + cell.h - 1.2}" font-size="${valueFs}" fill="#111" font-family="sans-serif" font-weight="500">${escape(text)}</text>`,
+      );
+    }
+  }
+
+  const tx = tb.x;
+  const ty = -(tb.y + tb.h);
+  return `<g class="title-block title-block-iso7200" transform="translate(${tx} ${ty})" stroke-linecap="square" stroke-linejoin="miter">
     ${parts.join("\n    ")}
   </g>`;
 }

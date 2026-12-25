@@ -3,7 +3,14 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { Input } from "../components/ui/input";
 import { PanelCollapse, PanelField } from "../components/ui/panel";
 import { SelectNative } from "../components/ui/select-native";
-import type { SheetOrientation, SheetSize, TitleBlock } from "../domain/types";
+import { titleBlockEditorGroups } from "../domain/titleBlock";
+import type {
+  SheetFrameStyle,
+  SheetOrientation,
+  SheetSize,
+  TitleBlock,
+  TitleBlockStyle,
+} from "../domain/types";
 import { DEFAULT_SHEET } from "../domain/types";
 import { useMessages } from "../i18n";
 import { useCadStore } from "../store/cadStore";
@@ -12,54 +19,24 @@ const SIZES: SheetSize[] = ["A4", "A3", "A2", "A1", "Letter", "Legal"];
 
 type FieldKey = keyof TitleBlock;
 
-const FIELD_GROUPS: { id: string; headingKey: string; fields: [FieldKey, string][] }[] =
-  [
-    {
-      id: "top",
-      headingKey: "topStrip",
-      fields: [
-        ["zulAbw", "Zul. Abw."],
-        ["surface", "Oberfl."],
-        ["scale", "Maßstab"],
-      ],
-    },
-    {
-      id: "signatures",
-      headingKey: "signatures",
-      fields: [
-        ["bearb", "Bearb."],
-        ["bearbDate", "Bearb. date"],
-        ["gepr", "Gepr."],
-        ["geprDate", "Gepr. date"],
-        ["norm", "Norm"],
-        ["normDate", "Norm date"],
-      ],
-    },
-    {
-      id: "identification",
-      headingKey: "identification",
-      fields: [
-        ["title", "Benennung"],
-        ["drawingNo", "Zeichnungsnummer"],
-        ["replaces", "Ersatz für"],
-        ["replacedBy", "Ersetzt durch"],
-        ["revision", "Rev"],
-        ["sheet", "Blatt"],
-        ["company", "Company"],
-      ],
-    },
-  ];
-
 /** Paper / title-block controls (Inspector + StatusBar friendly). */
 export function SheetControls() {
   const doc = useCadStore((s) => s.doc);
   const setSheet = useCadStore((s) => s.setSheet);
   const sheet = doc.sheet ?? DEFAULT_SHEET();
   const msg = useMessages();
+  const style: TitleBlockStyle =
+    sheet.titleBlockStyle === "iso7200" ? "iso7200" : "din6771";
+  const frame: SheetFrameStyle =
+    sheet.sheetFrame === "iso5457" ? "iso5457" : "none";
+  const groups = titleBlockEditorGroups(style);
   const [open, setOpen] = useState<Record<string, boolean>>({
     top: false,
     signatures: false,
     identification: false,
+    identifying: false,
+    descriptive: false,
+    administrative: false,
   });
 
   const toggle = (id: string) =>
@@ -139,9 +116,67 @@ export function SheetControls() {
               </label>
             </PanelField>
           </div>
+          <div className="inspector-pair">
+            <PanelField label={msg.ui.titleBlockStyle} className="px-0">
+              <SelectNative
+                value={style}
+                onChange={(e) =>
+                  setSheet({
+                    titleBlockStyle: e.target.value as TitleBlockStyle,
+                  })
+                }
+              >
+                <option value="din6771">{msg.ui.titleBlockDin6771}</option>
+                <option value="iso7200">{msg.ui.titleBlockIso7200}</option>
+              </SelectNative>
+            </PanelField>
+            <PanelField label={msg.ui.sheetFrame} className="px-0">
+              <SelectNative
+                value={frame}
+                onChange={(e) =>
+                  setSheet({
+                    sheetFrame: e.target.value as SheetFrameStyle,
+                  })
+                }
+              >
+                <option value="none">{msg.ui.sheetFrameNone}</option>
+                <option value="iso5457">{msg.ui.sheetFrameIso5457}</option>
+              </SelectNative>
+            </PanelField>
+          </div>
+          {frame === "iso5457" && (
+            <div className="inspector-pair">
+              <PanelField label={msg.ui.sheetFrameGrid} className="px-0">
+                <label className="inspector-check">
+                  <input
+                    type="checkbox"
+                    className="h-3 w-3 rounded border-[var(--line)] accent-[var(--accent)]"
+                    checked={sheet.sheetFrameGrid !== false}
+                    onChange={(e) =>
+                      setSheet({ sheetFrameGrid: e.target.checked })
+                    }
+                  />
+                  {msg.ui.sheetFrameGrid}
+                </label>
+              </PanelField>
+              <PanelField label={msg.ui.sheetFrameTrimMarks} className="px-0">
+                <label className="inspector-check">
+                  <input
+                    type="checkbox"
+                    className="h-3 w-3 rounded border-[var(--line)] accent-[var(--accent)]"
+                    checked={sheet.sheetFrameTrimMarks === true}
+                    onChange={(e) =>
+                      setSheet({ sheetFrameTrimMarks: e.target.checked })
+                    }
+                  />
+                  {msg.ui.sheetFrameTrimMarks}
+                </label>
+              </PanelField>
+            </div>
+          )}
           {sheet.showTitleBlock && (
             <div className="title-block-fields">
-              {FIELD_GROUPS.map((g) => {
+              {groups.map((g) => {
                 const isOpen = !!open[g.id];
                 const heading = msg.ui[g.headingKey] ?? g.headingKey;
                 return (
@@ -161,21 +196,24 @@ export function SheetControls() {
                     </button>
                     {isOpen && (
                       <div className="title-block-group-body">
-                        {g.fields.map(([key, label]) => (
-                          <PanelField key={key} label={label} className="px-0">
-                            <Input
-                              value={sheet.titleBlock[key] ?? ""}
-                              onChange={(e) =>
-                                setSheet({
-                                  titleBlock: {
-                                    ...sheet.titleBlock,
-                                    [key]: e.target.value,
-                                  },
-                                })
-                              }
-                            />
-                          </PanelField>
-                        ))}
+                        {g.fields.map((field) => {
+                          const key = field.key as FieldKey;
+                          return (
+                            <PanelField key={key} label={field.label} className="px-0">
+                              <Input
+                                value={sheet.titleBlock[key] ?? ""}
+                                onChange={(e) =>
+                                  setSheet({
+                                    titleBlock: {
+                                      ...sheet.titleBlock,
+                                      [key]: e.target.value,
+                                    },
+                                  })
+                                }
+                              />
+                            </PanelField>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
