@@ -1,5 +1,54 @@
 # HANDOFF
 
+## Sidebar tab overflow + BOM React #310 crash (this PR)
+
+### Goal
+
+Fix two left-rail bugs in `packages/cad-core`: the Actions / Layers /
+Parameters / BOM tab strip clipping in the narrow sidebar, and the
+minified React error #310 crash when clicking the BOM tab. Keep cad-core
+host-neutral. Review-only PR; do not merge or publish.
+
+### Done so far
+
+- **BOM crash (React #310)** — Host `featurePanelTabs` were invoked as
+  `tab.render()`, so any hooks inside the BOM panel (`useCallback`,
+  `useState`, …) ran on `FeaturePanel` itself. Switching to BOM added
+  hooks after the first render. Extra tabs now mount as a child
+  (`<ExtraFeatureTabBody render={…} />`). `FeaturePanelTab.render` is
+  typed as `ComponentType`.
+- **Icon tabs** — Layers, Parameters, Actions, and extra tabs (BOM
+  default: clipboard list) are icon-only with localized `title`,
+  `aria-label`, tooltip, and the existing active chip. No compact text
+  labels, so four tabs fit at the 220px default rail width.
+- Tests: register a hook-using BOM tab, switch Actions / Layers /
+  Parameters / BOM without throwing, assert icons + labels in en / de /
+  sv / fi / fr.
+
+### Files that matter
+
+- `packages/cad-core/src/ui/FeaturePanel.tsx`
+- `packages/cad-core/src/ui/FeaturePanel.test.tsx`
+- `packages/cad-core/src/core/extensions/types.ts` (`FeaturePanelTab`)
+- `packages/cad-core/src/index.css`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Click through the left rail: all four tabs visible at default width,
+   tooltips/aria in each locale, BOM panel opens without a React error.
+2. Host: keep passing BOM as `render: BomPanel` (a component). Do not
+   call `render()` from the host either.
+
+### Open questions
+
+- Parameters is the third core tab (named parameters). Call it Features
+  in the UI, or keep Parameters?
+- Should extra tabs besides BOM ship a required `icon`, or keep the
+  Puzzle fallback?
+
+---
+
 ## Material Assignment + pluggable Material Library (this PR)
 
 ### Goal

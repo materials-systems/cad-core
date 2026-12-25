@@ -1223,17 +1223,41 @@ button[data-has-sub="true"] {
 }
 
 .feature-tab-switch--bar {
+  display: flex;
+  flex-wrap: nowrap;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
   border-radius: 6px;
 }
 
 .feature-tab-switch--bar button {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   font-size: 10px;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   padding: 3px 4px;
+}
+
+.feature-tab-switch--icons button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.feature-tab-switch--icons button svg {
+  flex-shrink: 0;
+}
+
+.feature-tab-switch--icons button.active {
+  color: var(--ink);
 }
 
 .panel-header-actions {
