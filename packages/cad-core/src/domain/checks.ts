@@ -2,8 +2,14 @@ import { entityBounds } from "./bounds";
 import { dimensionMeasuredMm } from "./dimensionDraw";
 import { loopsFromEntities } from "./regions";
 import { sheetExtentMm } from "./sheet";
+import { computeSheetFrame, normalizeSheetFrameStyle } from "./sheetFrame";
 import { sampleCatmullRom } from "./spline";
-import type { CadDocument, CadEntity, TitleBlock, Vec2 } from "./types";
+import {
+  normalizeTitleBlock,
+  normalizeTitleBlockStyle,
+  titleBlockFieldsForStyle,
+} from "./titleBlock";
+import type { CadDocument, CadEntity, Vec2 } from "./types";
 import { DEFAULT_SHEET } from "./types";
 
 export type CheckSeverity = "info" | "warning" | "error";
@@ -30,17 +36,6 @@ export type DrawingCheckResult = {
   reports: CheckReport[];
 };
 
-const TITLE_FIELDS: Array<{ key: keyof TitleBlock; label: string }> = [
-  { key: "title", label: "title (Benennung)" },
-  { key: "drawingNo", label: "drawing number" },
-  { key: "bearb", label: "drawn by (Bearb.)" },
-  { key: "gepr", label: "checked by (Gepr.)" },
-  { key: "company", label: "company" },
-  { key: "scale", label: "scale" },
-  { key: "surface", label: "surface" },
-  { key: "zulAbw", label: "permissible deviations" },
-];
-
 function isBlankTitleValue(v: string | undefined): boolean {
   const t = (v ?? "").trim();
   return t === "" || t === "—" || t === "-" || t === "–";
@@ -58,8 +53,12 @@ function entityList(doc: CadDocument): CadEntity[] {
 
 export function checkEmptyTitleBlockFields(doc: CadDocument): CheckReport {
   const sheet = doc.sheet ?? DEFAULT_SHEET();
-  const tb = sheet.titleBlock;
-  const lookedAt = TITLE_FIELDS.map((f) => f.label).join(", ");
+  const style = normalizeTitleBlockStyle(sheet.titleBlockStyle);
+  const fields = titleBlockFieldsForStyle(style).filter((f) => f.required);
+  const lookedAt = `${style} required fields: ${fields.map((f) => f.label).join(", ")}`;
+  const tb = sheet.titleBlock
+    ? normalizeTitleBlock(sheet.titleBlock)
+    : undefined;
   if (!tb) {
     return {
       check: "empty-title-block-fields",
@@ -70,7 +69,7 @@ export function checkEmptyTitleBlockFields(doc: CadDocument): CheckReport {
     };
   }
   const findings: CheckFinding[] = [];
-  for (const field of TITLE_FIELDS) {
+  for (const field of fields) {
     if (isBlankTitleValue(tb[field.key] as string | undefined)) {
       findings.push({
         id: `title-${field.key}`,
@@ -133,6 +132,80 @@ export function checkEntitiesOutsideSheet(doc: CadDocument): CheckReport {
     check: "entities-outside-sheet",
     title: "Entities outside the sheet",
     lookedAt: `${ents.length} entities against sheet origin (0,0) to (${width}, ${height}) mm`,
+    findings,
+  };
+}
+
+export function checkEntitiesOutsideFrame(doc: CadDocument): CheckReport {
+  const sheet = doc.sheet ?? DEFAULT_SHEET();
+  const ents = entityList(doc);
+  const frameStyle = normalizeSheetFrameStyle(sheet.sheetFrame);
+  const lookedAtBase = `${ents.length} entities; sheet frame is "${frameStyle}"`;
+  if (sheet.mode !== "document") {
+    return {
+      check: "entities-outside-frame-drawing-area",
+      title: "Entities outside the frame drawing area",
+      lookedAt: `${lookedAtBase}; sheet mode is "${sheet.mode}"`,
+      findings: [],
+      couldNotCheck:
+        "Sheet is infinite, so there is no frame drawing area to test against",
+    };
+  }
+  if (frameStyle !== "iso5457") {
+    return {
+      check: "entities-outside-frame-drawing-area",
+      title: "Entities outside the frame drawing area",
+      lookedAt: lookedAtBase,
+      findings: [],
+      couldNotCheck:
+        "Sheet frame is off (none), so there is no drawing-area frame to test against",
+    };
+  }
+  const geom = computeSheetFrame(
+    sheet.size,
+    sheet.orientation ?? "portrait",
+    "iso5457",
+    {
+      grid: sheet.sheetFrameGrid !== false,
+      trimMarks: sheet.sheetFrameTrimMarks === true,
+    },
+  );
+  if (!geom) {
+    return {
+      check: "entities-outside-frame-drawing-area",
+      title: "Entities outside the frame drawing area",
+      lookedAt: lookedAtBase,
+      findings: [],
+      couldNotCheck: "Could not compute ISO 5457 drawing area",
+    };
+  }
+  const { x, y, w, h } = geom.drawingArea;
+  const findings: CheckFinding[] = [];
+  const pad = 1e-6;
+  for (const e of ents) {
+    const b = entityBounds(e);
+    const outside =
+      b.maxX < x - pad ||
+      b.maxY < y - pad ||
+      b.minX > x + w + pad ||
+      b.minY > y + h + pad ||
+      b.minX < x - pad ||
+      b.minY < y - pad ||
+      b.maxX > x + w + pad ||
+      b.maxY > y + h + pad;
+    if (outside) {
+      findings.push({
+        id: `outside-frame-${e.id}`,
+        severity: "warning",
+        message: `${e.type} ${e.id} extends outside the ISO 5457 drawing area (${w}×${h} mm at ${x},${y})`,
+        entityIds: [e.id],
+      });
+    }
+  }
+  return {
+    check: "entities-outside-frame-drawing-area",
+    title: "Entities outside the frame drawing area",
+    lookedAt: `${ents.length} entities against ISO 5457 drawing area origin (${x},${y}) to (${x + w}, ${y + h}) mm`,
     findings,
   };
 }
@@ -435,6 +508,7 @@ export function runDrawingChecks(doc: CadDocument): DrawingCheckResult {
     reports: [
       checkEmptyTitleBlockFields(doc),
       checkEntitiesOutsideSheet(doc),
+      checkEntitiesOutsideFrame(doc),
       checkOpenOutlines(doc),
       checkDimensionValues(doc),
       checkDuplicateEntities(doc),

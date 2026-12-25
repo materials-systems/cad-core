@@ -35,6 +35,7 @@ describe("operation check report", () => {
     expect(created.checks.reports.map((r) => r.check)).toEqual([
       "empty-title-block-fields",
       "entities-outside-sheet",
+      "entities-outside-frame-drawing-area",
       "open-outlines",
       "dimension-value",
       "duplicate-entities",

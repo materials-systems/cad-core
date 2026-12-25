@@ -209,9 +209,16 @@ export type SheetSize = "A4" | "A3" | "A2" | "A1" | "Letter" | "Legal";
 export type SheetMode = "infinite" | "document";
 export type SheetOrientation = "portrait" | "landscape";
 
+/** Title-block layout. Existing documents default to DIN 6771-1. */
+export type TitleBlockStyle = "din6771" | "iso7200";
+/** Sheet frame. Existing documents default to none (no ISO 5457 frame). */
+export type SheetFrameStyle = "none" | "iso5457";
+
 /**
- * DIN 6771-1 Schriftfeld fields (180×27 mm).
+ * DIN 6771-1 Schriftfeld fields (180×27 mm) plus optional ISO 7200 fields.
  * Legacy keys (material, drawnBy, date, revision) remain for older saves.
+ * ISO 7200 keys are always present after normalize; migrate fills them from
+ * DIN aliases so existing documents keep DIN 6771 output unchanged.
  */
 export type TitleBlock = {
   /** Zulässige Abweichungen */
@@ -229,15 +236,15 @@ export type TitleBlock = {
   /** Norm name */
   norm: string;
   normDate: string;
-  /** Benennung */
+  /** Benennung / ISO 7200 title */
   title: string;
-  /** Zeichnungsnummer */
+  /** Zeichnungsnummer / ISO 7200 identification number */
   drawingNo: string;
   /** Ersatz für */
   replaces: string;
   /** Ersetzt durch */
   replacedBy: string;
-  /** Company / logo text */
+  /** Company / logo text / ISO 7200 legal owner */
   company: string;
   /** Blatt */
   sheet: string;
@@ -248,6 +255,36 @@ export type TitleBlock = {
   /** @deprecated prefer bearbDate */
   date: string;
   revision: string;
+  /** ISO 7200 identifying: legal owner (aliases `company`). */
+  legalOwner: string;
+  /** ISO 7200 identifying: identification number (aliases `drawingNo`). */
+  identificationNumber: string;
+  /** ISO 7200 identifying: revision index (aliases `revision`). */
+  revisionIndex: string;
+  /** ISO 7200 identifying: date of issue (aliases `date` / `bearbDate`). */
+  dateOfIssue: string;
+  /** ISO 7200 identifying: segment/sheet number (aliases `sheet`). */
+  sheetNumber: string;
+  /** ISO 7200 administrative: number of pages. */
+  pageCount: string;
+  /** ISO 7200 identifying/admin: language code. */
+  language: string;
+  /** ISO 7200 descriptive: supplementary title. */
+  supplementaryTitle: string;
+  /** ISO 7200 administrative: responsible department. */
+  responsibleDepartment: string;
+  /** ISO 7200 administrative: technical reference. */
+  technicalReference: string;
+  /** ISO 7200 administrative: document type. */
+  documentType: string;
+  /** ISO 7200 administrative: approval person (aliases `gepr`). */
+  approvalPerson: string;
+  /** ISO 7200 administrative: creator (aliases `bearb`). */
+  creator: string;
+  /** ISO 7200 administrative: classification / key words. */
+  classification: string;
+  /** ISO 7200 administrative: document status. */
+  documentStatus: string;
 };
 
 export type SheetSettings = {
@@ -257,6 +294,14 @@ export type SheetSettings = {
   orientation: SheetOrientation;
   showTitleBlock: boolean;
   titleBlock: TitleBlock;
+  /** `din6771` (default) or `iso7200`. Missing on old saves → din6771. */
+  titleBlockStyle: TitleBlockStyle;
+  /** `none` (default) or `iso5457`. Missing on old saves → none. */
+  sheetFrame: SheetFrameStyle;
+  /** When `sheetFrame` is iso5457, draw grid reference zones. Default true. */
+  sheetFrameGrid?: boolean;
+  /** When `sheetFrame` is iso5457, draw trimming marks. Default false. */
+  sheetFrameTrimMarks?: boolean;
   /**
    * When true in document mode, draw Top / Front / Side plan projections
    * of solids in a standard sheet layout.
@@ -268,6 +313,7 @@ export const STROKE_WIDTH_PRESETS_MM = [0.25, 0.5, 0.75, 1] as const;
 
 export function DEFAULT_TITLE_BLOCK(): TitleBlock {
   const today = new Date().toISOString().slice(0, 10);
+  const company = getCoreConfig().titleBlockCompany;
   return {
     zulAbw: "",
     surface: "",
@@ -282,12 +328,27 @@ export function DEFAULT_TITLE_BLOCK(): TitleBlock {
     drawingNo: "—",
     replaces: "",
     replacedBy: "",
-    company: getCoreConfig().titleBlockCompany,
+    company,
     sheet: "1 / 1",
     material: "",
     drawnBy: "",
     date: today,
     revision: "A",
+    legalOwner: company,
+    identificationNumber: "—",
+    revisionIndex: "A",
+    dateOfIssue: today,
+    sheetNumber: "1 / 1",
+    pageCount: "",
+    language: "",
+    supplementaryTitle: "",
+    responsibleDepartment: "",
+    technicalReference: "",
+    documentType: "",
+    approvalPerson: "",
+    creator: "",
+    classification: "",
+    documentStatus: "",
   };
 }
 
@@ -297,6 +358,10 @@ export const DEFAULT_SHEET = (): SheetSettings => ({
   orientation: "portrait",
   showTitleBlock: true,
   titleBlock: DEFAULT_TITLE_BLOCK(),
+  titleBlockStyle: "din6771",
+  sheetFrame: "none",
+  sheetFrameGrid: true,
+  sheetFrameTrimMarks: false,
 });
 
 /** Sheet sizes in mm (portrait). */

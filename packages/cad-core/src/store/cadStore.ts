@@ -74,7 +74,7 @@ import {
   upsertParameter,
 } from "../domain/parameters";
 import { applyLayerVisibilityCommand } from "../domain/layers";
-import { patchSheet } from "../domain/sheet";
+import { patchSheet, type SheetPatch } from "../domain/sheet";
 import {
   restoreSelectionFilterAfterLayerCreatePick,
   selectionFilterForLayerCreatePick,
@@ -98,10 +98,8 @@ import {
   type SketchArray,
   type LineStyle,
   type PointRef,
-  type SheetSettings,
   type SnapResult,
   type ToolId,
-  type TitleBlock,
   type Vec2,
   type Viewport2D,
   type ViewportMode,
@@ -352,9 +350,7 @@ export interface CadCoreState {
     ids: string[],
     patch: { stroke?: string; strokeWidthMm?: number },
   ) => void;
-  setSheet: (
-    patch: Partial<SheetSettings> & { titleBlock?: Partial<TitleBlock> },
-  ) => void;
+  setSheet: (patch: SheetPatch) => void;
   addExtrudeFromSelection: (
     depthMm: number,
     combine: ExtrudeFeature["combine"],

@@ -45,7 +45,8 @@ import {
   dimensionLayout,
 } from "../domain/dimensionDraw";
 import { constraintAnchor } from "../domain/constraints";
-import { drawTitleBlockDin6771 } from "./titleBlockDraw";
+import { drawSheetFrame } from "./sheetFrameDraw";
+import { drawTitleBlock } from "./titleBlockDraw";
 import { sampleEllipse, samplePill } from "../domain/ellipsePill";
 import { sampleCatmullRom } from "../domain/spline";
 import {
@@ -2398,8 +2399,10 @@ function drawDocumentSheet(
   ctx.lineWidth = 1;
   ctx.strokeRect(rx, ry, rw, rh);
 
+  drawSheetFrame(ctx, sheet, worldToScreen, vp, w, h);
+
   if (!sheet.showTitleBlock) return;
-  drawTitleBlockDin6771(ctx, sheet, worldToScreen, vp, w, h);
+  drawTitleBlock(ctx, sheet, worldToScreen, vp, w, h);
 }
 
 function fillArrow(

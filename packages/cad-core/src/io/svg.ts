@@ -6,11 +6,13 @@ import {
 } from "../domain/dimensionDraw";
 import { visibleEntities } from "../domain/document";
 import { samplePill } from "../domain/ellipsePill";
-import { titleBlockRect } from "../domain/sheet";
+import { sheetExtentMm, titleBlockRect } from "../domain/sheet";
 import { sampleCatmullRom } from "../domain/spline";
+import { normalizeTitleBlockStyle } from "../domain/titleBlock";
 import type { CadDocument, Vec2 } from "../domain/types";
 import { DEFAULT_SHEET } from "../domain/types";
 import { triggerDownload } from "./json";
+import { sheetFrameToSvg } from "./sheetFrameSvg";
 import { titleBlockToSvg } from "./titleBlockSvg";
 
 function svgArrowPath(tip: Vec2, dirX: number, dirY: number): string {
@@ -154,11 +156,25 @@ export function documentToSvg(doc: CadDocument): string {
 
   const sheet = doc.sheet ?? DEFAULT_SHEET();
   if (sheet.mode === "document" && sheet.showTitleBlock) {
-    const tb = titleBlockRect(sheet.size, sheet.orientation ?? "portrait");
+    const tb = titleBlockRect(
+      sheet.size,
+      sheet.orientation ?? "portrait",
+      normalizeTitleBlockStyle(sheet.titleBlockStyle),
+    );
     expand(tb.x, tb.y);
     expand(tb.x + tb.w, tb.y + tb.h);
   }
+  const frameSvg = sheetFrameToSvg(sheet);
+  if (frameSvg && sheet.mode === "document") {
+    expand(0, 0);
+    const { width, height } = sheetExtentMm(
+      sheet.size,
+      sheet.orientation ?? "portrait",
+    );
+    expand(width, height);
+  }
   const titleBlock = titleBlockToSvg(sheet);
+  const extras = [frameSvg, titleBlock].filter(Boolean).join("\n    ");
 
   const w = maxX - minX + pad * 2;
   const h = maxY - minY + pad * 2;
@@ -166,7 +182,7 @@ export function documentToSvg(doc: CadDocument): string {
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX - pad} ${-(maxY + pad)} ${w} ${h}" width="${w}mm" height="${h}mm">
   <g stroke-linecap="round" stroke-linejoin="round">
     ${parts.join("\n    ")}
-    ${titleBlock}
+    ${extras}
   </g>
 </svg>
 `;
