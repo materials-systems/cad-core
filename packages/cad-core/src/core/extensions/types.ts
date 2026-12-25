@@ -14,7 +14,15 @@ export type FeaturePanelTab = {
   id: string;
   /** Looks up `msg.ui[labelKey]` so tab labels stay translated. */
   labelKey: string;
-  render: () => ReactNode;
+  /**
+   * Mounted as a React component (`<render />`), never invoked as a
+   * function. Host tabs may use hooks; calling `render()` from the
+   * Features panel would mix those hooks into the parent and throw
+   * React error #310 when switching tabs.
+   */
+  render: ComponentType;
+  /** Optional tab icon; BOM (`id` / `labelKey` `"bom"`) has a default. */
+  icon?: ComponentType<{ size?: number; className?: string }>;
 };
 
 export type DocumentNormalizer = (doc: CadDocument) => CadDocument;

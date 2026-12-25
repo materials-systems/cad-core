@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import {
   defaultNurbsNet,
   resizeNurbsNet,
@@ -9,9 +9,14 @@ import {
   Ban,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
+  Layers,
+  ListTree,
   PanelLeftClose,
   Plus,
+  Puzzle,
   SkipForward,
+  SlidersHorizontal,
   Trash2,
   UnfoldVertical,
 } from "lucide-react";
@@ -28,6 +33,11 @@ import {
   PanelBody,
   PanelHeader,
 } from "../components/ui/panel";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "../components/ui/tooltip";
 import {
   featureLabel,
   isSolidFeature,
@@ -75,7 +85,7 @@ import { useMessages } from "../i18n";
 import { useCadStore } from "../store/cadStore";
 import { toolDef } from "../tools/catalog";
 import type { FeatureRebuildStatus } from "../viewports/rebuildFeatures";
-import { useFeaturePanelTabs } from "../core";
+import { useFeaturePanelTabs, type FeaturePanelTab } from "../core";
 
 const FEATURES_COLLAPSED_KEY = "cad.featuresPanelCollapsed";
 const LAYER_DETAILS_KEY = "cad.layerDetailsExpanded";
@@ -107,6 +117,68 @@ function loadFeaturesCollapsed(): boolean {
   } catch {
     return false;
   }
+}
+
+type TabIcon = ComponentType<{
+  size?: number;
+  className?: string;
+}>;
+
+const CORE_TABS: { id: "layers" | "parameters" | "actions"; icon: TabIcon }[] =
+  [
+    { id: "layers", icon: Layers },
+    { id: "parameters", icon: SlidersHorizontal },
+    { id: "actions", icon: ListTree },
+  ];
+
+function extraTabIcon(tab: FeaturePanelTab): TabIcon {
+  if (tab.icon) return tab.icon;
+  if (tab.id === "bom" || tab.labelKey === "bom") return ClipboardList;
+  return Puzzle;
+}
+
+/** Host extra tabs may use hooks; never call `render()` from FeaturePanel. */
+function ExtraFeatureTabBody({
+  render: Render,
+}: {
+  render: ComponentType;
+}) {
+  return <Render />;
+}
+
+function FeatureTabButton({
+  id,
+  label,
+  icon: Icon,
+  selected,
+  onSelect,
+}: {
+  id: string;
+  label: string;
+  icon: TabIcon;
+  selected: boolean;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={selected}
+          aria-label={label}
+          title={label}
+          className={selected ? "active" : ""}
+          onClick={() => onSelect(id)}
+        >
+          <span aria-hidden className="inline-flex">
+            <Icon size={14} />
+          </span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  );
 }
 
 export function FeaturePanel() {
@@ -205,6 +277,7 @@ export function FeaturePanel() {
     !!activeFeatureId &&
     !!doc.features?.[activeFeatureId] &&
     isSolidFeature(doc.features[activeFeatureId]!);
+  const extraTab = extraTabs.find((t) => t.id === tab);
 
   return (
     <Panel
@@ -236,7 +309,7 @@ export function FeaturePanel() {
         tabs={
           panelCollapsed ? undefined : (
             <div
-              className="feature-tab-switch feature-tab-switch--bar"
+              className="feature-tab-switch feature-tab-switch--bar feature-tab-switch--icons"
               role="tablist"
               aria-label={[
                 msg.ui.layers,
@@ -245,35 +318,25 @@ export function FeaturePanel() {
                 ...extraTabs.map((t) => msg.ui[t.labelKey] ?? t.id),
               ].join(" / ")}
             >
-              {(
-                [
-                  { id: "layers", label: msg.ui.layers },
-                  { id: "parameters", label: msg.ui.parameters },
-                  { id: "actions", label: msg.ui.actions },
-                ] as const
-              ).map((item) => (
-                <button
+              {CORE_TABS.map((item) => (
+                <FeatureTabButton
                   key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === item.id}
-                  className={tab === item.id ? "active" : ""}
-                  onClick={() => setTab(item.id)}
-                >
-                  {item.label}
-                </button>
+                  id={item.id}
+                  label={msg.ui[item.id]}
+                  icon={item.icon}
+                  selected={tab === item.id}
+                  onSelect={setTab}
+                />
               ))}
               {extraTabs.map((t) => (
-                <button
+                <FeatureTabButton
                   key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t.id}
-                  className={tab === t.id ? "active" : ""}
-                  onClick={() => setTab(t.id)}
-                >
-                  {msg.ui[t.labelKey] ?? t.id}
-                </button>
+                  id={t.id}
+                  label={msg.ui[t.labelKey] ?? t.id}
+                  icon={extraTabIcon(t)}
+                  selected={tab === t.id}
+                  onSelect={setTab}
+                />
               ))}
             </div>
           )
@@ -305,8 +368,8 @@ export function FeaturePanel() {
           </>
         }
       />
-      {!panelCollapsed && (extraTabs.some((t) => t.id === tab) ? (
-        extraTabs.find((t) => t.id === tab)?.render() ?? null
+      {!panelCollapsed && (extraTab ? (
+        <ExtraFeatureTabBody render={extraTab.render} />
       ) : tab === "parameters" ? (
         <PanelBody>
         <div className="feature-params p-2 pt-0">
