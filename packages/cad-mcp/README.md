@@ -8,6 +8,10 @@ MCP tools and the non-interactive CLI share one operation layer. Call
 `help` / `spec` (or `cad-mcp spec`) for the complete grammar on one screen.
 A bundled agent skill is at [`SKILL.md`](./SKILL.md).
 
+Dimension entities accept an optional `tolerance` (`none`, `symmetric`,
+`deviation`, `limits`, `fit`). Fit designations are user-entered labels;
+this package does not look up ISO 286 tables.
+
 Operations:
 
 - `help` / `spec`

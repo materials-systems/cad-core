@@ -35,7 +35,7 @@ export const OPERATION_DESCRIPTIONS: Record<CadOperation, string> = {
   set_title_block:
     "Set DIN 6771 title-block fields on the current drawing. Omit fields to leave them unchanged.",
   run_checks:
-    "Run drawing checks: empty title-block fields, entities outside the sheet, nearly-closed open outlines, dimension value mismatches, duplicates.",
+    "Run drawing checks: empty title-block fields, entities outside the sheet, nearly-closed open outlines, dimension value mismatches, invalid tolerances, duplicates.",
   export_drawing:
     "Export the current drawing as JSON, ASCII DXF, or SVG. PDF/STEP/3D are not offered.",
 };
@@ -65,9 +65,10 @@ ENTITYDRAFT (discriminated by type)
   polyline   vertices:{x,y}[]≥2 closed? layer? lineStyle?
   spline     controlPoints:{x,y}[]≥2 closed? layer? lineStyle?
   text       origin:{x,y} content heightMm? rotationDeg? layer?
-  dimension  from:{x,y} to:{x,y} offset? shownText? layer?
+  dimension  from:{x,y} to:{x,y} offset? shownText? tolerance? layer?
   rect       origin:{x,y} width height layer? lineStyle?
   lineStyle = solid|dashed|center     angles = radians
+  tolerance  {kind:none|symmetric|deviation|limits|fit,...} user-entered; no ISO 286 table
 
 CHECKS (\`checks\` JSON after every drawing op)
   outlines.closed[] / .open[]   2D outline entity ids
@@ -75,7 +76,7 @@ CHECKS (\`checks\` JSON after every drawing op)
   outOfSheet | overlaps | dimensionMismatch
     {check, lookedAt, findings[], couldNotCheck?}
   reports[]   full drawing checks (title block, sheet, outlines,
-              dimensions, duplicates) from cad-core
+              dimensions, tolerance-invalid, duplicates) from cad-core
   threeD      {ran:false, couldNotCheck:"3D checks out of scope"}
 
 CLI FLAGS

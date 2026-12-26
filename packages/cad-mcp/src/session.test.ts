@@ -46,7 +46,7 @@ describe("DrawingSession", () => {
     expect(tb.drawingNo).toBe("DRW-1");
 
     const checks = session.runChecks();
-    expect(checks.reports).toHaveLength(6);
+    expect(checks.reports).toHaveLength(7);
     expect(checks.text).toMatch(/Looked at:/);
     expect(
       checks.reports.find((r) => r.check === "dimension-value")?.findings,

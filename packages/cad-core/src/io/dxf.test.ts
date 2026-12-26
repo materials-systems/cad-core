@@ -120,6 +120,114 @@ describe("DXF export + import", () => {
     expect(byType(document, "line")[0]?.lineStyle).toBe("dashed");
   });
 
+  it("writes and round-trips dimension tolerances in group-1 text", () => {
+    let doc = createDefaultDocument("tol-dxf");
+    const layerId = doc.layers[0]!.id;
+    doc = addEntity(doc, {
+      id: "sym",
+      type: "dimension",
+      layerId,
+      from: { x: 0, y: 0 },
+      to: { x: 25, y: 0 },
+      offset: 10,
+      shownText: "25",
+      tolerance: { kind: "symmetric", value: 0.1 },
+    });
+    doc = addEntity(doc, {
+      id: "dev",
+      type: "dimension",
+      layerId,
+      from: { x: 0, y: 5 },
+      to: { x: 25, y: 5 },
+      offset: 10,
+      shownText: "25",
+      tolerance: { kind: "deviation", upper: 0.2, lower: -0.1 },
+    });
+    doc = addEntity(doc, {
+      id: "lim",
+      type: "dimension",
+      layerId,
+      from: { x: 0, y: 10 },
+      to: { x: 25, y: 10 },
+      offset: 10,
+      tolerance: { kind: "limits", upper: 25.2, lower: 24.9 },
+    });
+    doc = addEntity(doc, {
+      id: "fit",
+      type: "dimension",
+      layerId,
+      from: { x: 0, y: 15 },
+      to: { x: 25, y: 15 },
+      offset: 10,
+      tolerance: { kind: "fit", designation: "H7/g6" },
+    });
+    const dxf = documentToDxf(doc);
+    expect(dxf).toContain("25%%p0.1");
+    expect(dxf).toContain("\\S+0.2^-0.1;");
+    expect(dxf).toContain("\\S25.2^24.9;");
+    expect(dxf).toContain("H7/g6");
+
+    const { document, skipped } = importDxf(dxf, { name: "tol-dxf.dxf" });
+    expect(skipped).toEqual([]);
+    const dims = byType(document, "dimension");
+    const byTol = (kind: string) => dims.find((d) => d.tolerance?.kind === kind);
+    expect(byTol("symmetric")).toMatchObject({
+      shownText: "25",
+      tolerance: { kind: "symmetric", value: 0.1 },
+    });
+    expect(byTol("deviation")).toMatchObject({
+      shownText: "25",
+      tolerance: { kind: "deviation", upper: 0.2, lower: -0.1 },
+    });
+    expect(byTol("limits")?.tolerance).toEqual({
+      kind: "limits",
+      upper: 25.2,
+      lower: 24.9,
+    });
+    expect(byTol("fit")?.tolerance).toEqual({
+      kind: "fit",
+      designation: "H7/g6",
+    });
+  });
+
+  it("maps a recognisable ± override on import and leaves other text alone", () => {
+    const { document } = importDxf(
+      [
+        "0",
+        "SECTION",
+        "2",
+        "ENTITIES",
+        "0",
+        "DIMENSION",
+        "8",
+        "0",
+        "10",
+        "0",
+        "20",
+        "10",
+        "13",
+        "0",
+        "23",
+        "0",
+        "14",
+        "40",
+        "24",
+        "0",
+        "70",
+        "1",
+        "1",
+        "40%%p0.05",
+        "0",
+        "ENDSEC",
+        "0",
+        "EOF",
+      ].join("\n"),
+    );
+    const dim = byType(document, "dimension")[0]!;
+    expect(dim.shownText).toBe("40");
+    expect(dim.tolerance).toEqual({ kind: "symmetric", value: 0.05 });
+  });
+
   it("imports a sample ASCII DXF from another program and reports skipped types", () => {
     const raw = otherCadSample;
     const { document, skipped, notes } = importDxf(raw, {

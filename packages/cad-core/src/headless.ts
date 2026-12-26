@@ -19,9 +19,24 @@ export type {
   CadMaterial,
   CadMaterialAssignment,
   CadMaterialSnapshot,
+  DimensionTolerance,
   MaterialLibraryConfig,
   TitleBlock,
 } from "./domain/types";
+export type {
+  ToleranceTableLookup,
+  ToleranceTableProvider,
+  ToleranceTableResult,
+} from "./domain/dimensionTolerance";
+export {
+  FIT_DESIGNATION_RE,
+  formatDimensionDxfText,
+  formatTolerancePlain,
+  isValidTolerance,
+  normalizeDimensionTolerance,
+  parseToleranceFromDimensionText,
+  toleranceIssues,
+} from "./domain/dimensionTolerance";
 export {
   DEFAULT_CAD_MATERIALS,
   entityAcceptsMaterial,

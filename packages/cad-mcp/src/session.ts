@@ -6,10 +6,12 @@ import {
   documentToSvg,
   formatCheckReport,
   newId,
+  normalizeDimensionTolerance,
   patchSheet,
   runDrawingChecks,
   type CadDocument,
   type CadEntity,
+  type DimensionTolerance,
   type TitleBlock,
 } from "@materialssystems/cad-core/headless";
 
@@ -70,6 +72,7 @@ export type EntityDraft =
       to: Vec2;
       offset?: number;
       shownText?: string;
+      tolerance?: DimensionTolerance;
       layer?: string;
     }
   | {
@@ -149,7 +152,8 @@ function toEntity(doc: CadDocument, draft: EntityDraft): CadEntity {
         heightMm: draft.heightMm ?? 3.5,
         ...(draft.rotationDeg != null ? { rotationDeg: draft.rotationDeg } : {}),
       };
-    case "dimension":
+    case "dimension": {
+      const tolerance = normalizeDimensionTolerance(draft.tolerance);
       return {
         id,
         layerId,
@@ -158,7 +162,9 @@ function toEntity(doc: CadDocument, draft: EntityDraft): CadEntity {
         to: draft.to,
         offset: draft.offset ?? 10,
         ...(draft.shownText ? { shownText: draft.shownText } : {}),
+        ...(tolerance ? { tolerance } : {}),
       };
+    }
     case "rect":
       return {
         id,

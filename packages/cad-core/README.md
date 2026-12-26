@@ -105,8 +105,35 @@ DXF. Binary DXF is also out of scope unless a sample requires it.
 
 `runDrawingChecks(doc)` reports empty title-block fields, entities outside
 the sheet, open outlines that look intended to be closed, dimensions whose
-shown value does not match measured geometry, and duplicate or overlapping
-entities. Each check says what it looked at and when it could not check.
+shown value does not match measured geometry, invalid dimension tolerances
+(inverted bounds or a fit label that is not a hole/shaft class), and
+duplicate or overlapping entities. Each check says what it looked at and
+when it could not check.
+
+## Dimension tolerances
+
+Linear dimensions may carry an optional `tolerance` (ISO 129-1 presentation).
+Omitted means none, so existing documents load and render unchanged.
+
+| `kind` | Display |
+|---|---|
+| `none` (default) | Nominal only, e.g. `25.00 mm` |
+| `symmetric` | `25 ±0.1` |
+| `deviation` | Nominal plus stacked upper/lower deviations, e.g. `25` with `+0.2` over `−0.1` |
+| `limits` | Max/min sizes stacked, e.g. `25.2` over `24.9` |
+| `fit` | User-entered hole/shaft class (`H7`, `g6`, `H7/g6`), optionally with user-entered numeric deviations in brackets |
+
+Fit codes are labels only. This package does **not** ship ISO 286
+fundamental-deviation or IT-grade tables: those numbers are copyrighted
+in the standard and must come from a source the distributor is allowed to
+use. Hosts that hold a license can implement the exported
+`ToleranceTableProvider` interface (`lookup({ designation, nominalMm })`)
+later; cad-core has no built-in implementation.
+
+DXF export writes the tolerance into the DIMENSION text override (`%%p` for
+±, `\Supper^lower;` for stacked figures). On import, a recognisable ± /
+stacked / fit override is mapped back to `tolerance`; other overrides stay
+as `shownText`.
 
 ## Demo
 
