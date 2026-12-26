@@ -6,12 +6,16 @@ import {
   documentToSvg,
   formatCheckReport,
   newId,
+  normalizeDatumLetter,
   normalizeDimensionTolerance,
   patchSheet,
   runDrawingChecks,
   type CadDocument,
   type CadEntity,
   type DimensionTolerance,
+  type GdtCharacteristic,
+  type GdtDatumRef,
+  type GdtMaterialCondition,
   type TitleBlock,
 } from "@materialssystems/cad-core/headless";
 
@@ -82,6 +86,29 @@ export type EntityDraft =
       height: number;
       layer?: string;
       lineStyle?: LineStyle;
+    }
+  | {
+      type: "gdtFrame";
+      origin: Vec2;
+      characteristic: GdtCharacteristic;
+      value: number;
+      diameter?: boolean;
+      materialCondition?: GdtMaterialCondition;
+      primary?: GdtDatumRef;
+      secondary?: GdtDatumRef;
+      tertiary?: GdtDatumRef;
+      rotationDeg?: number;
+      heightMm?: number;
+      layer?: string;
+    }
+  | {
+      type: "datumTag";
+      origin: Vec2;
+      letter: string;
+      rotationDeg?: number;
+      heightMm?: number;
+      filled?: boolean;
+      layer?: string;
     };
 
 export type ExportFormat = "json" | "dxf" | "svg";
@@ -174,6 +201,45 @@ function toEntity(doc: CadDocument, draft: EntityDraft): CadEntity {
         origin: draft.origin,
         width: draft.width,
         height: draft.height,
+      };
+    case "gdtFrame": {
+      const datum = (ref: GdtDatumRef | undefined) =>
+        ref
+          ? {
+              letter: normalizeDatumLetter(ref.letter),
+              ...(ref.materialCondition
+                ? { materialCondition: ref.materialCondition }
+                : {}),
+            }
+          : undefined;
+      return {
+        id,
+        layerId,
+        type: "gdtFrame",
+        origin: draft.origin,
+        characteristic: draft.characteristic,
+        value: draft.value,
+        ...(draft.diameter ? { diameter: true } : {}),
+        ...(draft.materialCondition
+          ? { materialCondition: draft.materialCondition }
+          : {}),
+        ...(datum(draft.primary) ? { primary: datum(draft.primary) } : {}),
+        ...(datum(draft.secondary) ? { secondary: datum(draft.secondary) } : {}),
+        ...(datum(draft.tertiary) ? { tertiary: datum(draft.tertiary) } : {}),
+        ...(draft.rotationDeg != null ? { rotationDeg: draft.rotationDeg } : {}),
+        ...(draft.heightMm != null ? { heightMm: draft.heightMm } : {}),
+      };
+    }
+    case "datumTag":
+      return {
+        id,
+        layerId,
+        type: "datumTag",
+        origin: draft.origin,
+        letter: normalizeDatumLetter(draft.letter),
+        ...(draft.rotationDeg != null ? { rotationDeg: draft.rotationDeg } : {}),
+        ...(draft.heightMm != null ? { heightMm: draft.heightMm } : {}),
+        ...(draft.filled === false ? { filled: false } : {}),
       };
   }
 }

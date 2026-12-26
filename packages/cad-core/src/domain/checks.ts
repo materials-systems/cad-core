@@ -1,6 +1,12 @@
 import { entityBounds } from "./bounds";
 import { dimensionMeasuredMm } from "./dimensionDraw";
 import { toleranceIssues } from "./dimensionTolerance";
+import {
+  datumTagIssues,
+  definedDatumLetters,
+  gdtFrameIssues,
+  undefinedDatumRefs,
+} from "./gdt";
 import { loopsFromEntities } from "./regions";
 import { sheetExtentMm } from "./sheet";
 import { computeSheetFrame, normalizeSheetFrameStyle } from "./sheetFrame";
@@ -410,6 +416,55 @@ export function checkDimensionTolerances(doc: CadDocument): CheckReport {
   };
 }
 
+export function checkGdt(doc: CadDocument): CheckReport {
+  const ents = entityList(doc);
+  const frames = ents.filter((e) => e.type === "gdtFrame");
+  const tags = ents.filter((e) => e.type === "datumTag");
+  const findings: CheckFinding[] = [];
+  for (const e of frames) {
+    if (e.type !== "gdtFrame") continue;
+    for (const issue of gdtFrameIssues(e)) {
+      findings.push({
+        id: `gdt-${issue.code}-${e.id}-${issue.field ?? "value"}`,
+        severity: "error",
+        message: `GD&T frame ${e.id}: ${issue.message}`,
+        entityIds: [e.id],
+      });
+    }
+  }
+  for (const e of tags) {
+    if (e.type !== "datumTag") continue;
+    for (const issue of datumTagIssues(e)) {
+      findings.push({
+        id: `gdt-${issue.code}-${e.id}`,
+        severity: "error",
+        message: `Datum tag ${e.id}: ${issue.message}`,
+        entityIds: [e.id],
+      });
+    }
+  }
+  const defined = definedDatumLetters(tags);
+  if (defined.size > 0) {
+    for (const e of frames) {
+      if (e.type !== "gdtFrame") continue;
+      for (const issue of undefinedDatumRefs(e, defined)) {
+        findings.push({
+          id: `gdt-${issue.code}-${e.id}-${issue.field ?? "datum"}`,
+          severity: "warning",
+          message: `GD&T frame ${e.id}: ${issue.message}`,
+          entityIds: [e.id],
+        });
+      }
+    }
+  }
+  return {
+    check: "gdt-invalid",
+    title: "GD&T feature control frames and datum tags",
+    lookedAt: `${frames.length} feature-control frames and ${tags.length} datum tags (tolerance value, characteristic, datum letters${defined.size > 0 ? ", undefined datum refs" : ""})`,
+    findings,
+  };
+}
+
 function q(v: number): number {
   return Math.round(v * 20) / 20;
 }
@@ -446,6 +501,10 @@ function geomKey(e: CadEntity): string | null {
     }
     case "pill":
       return `pill:${q(e.origin.x)},${q(e.origin.y)}:${q(e.width)}:${q(e.height)}`;
+    case "gdtFrame":
+      return `gdt:${q(e.origin.x)},${q(e.origin.y)}:${e.characteristic}:${e.value}`;
+    case "datumTag":
+      return `datum:${q(e.origin.x)},${q(e.origin.y)}:${e.letter}`;
     default:
       return null;
   }
@@ -536,6 +595,7 @@ export function runDrawingChecks(doc: CadDocument): DrawingCheckResult {
       checkOpenOutlines(doc),
       checkDimensionValues(doc),
       checkDimensionTolerances(doc),
+      checkGdt(doc),
       checkDuplicateEntities(doc),
     ],
   };

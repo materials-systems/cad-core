@@ -6,6 +6,7 @@ import {
   checkEmptyTitleBlockFields,
   checkEntitiesOutsideFrame,
   checkEntitiesOutsideSheet,
+  checkGdt,
   checkOpenOutlines,
   runDrawingChecks,
 } from "./checks";
@@ -259,7 +260,7 @@ describe("drawing checks", () => {
     expect(report.findings.some((f) => f.entityIds?.includes("ok"))).toBe(false);
   });
 
-  it("runDrawingChecks returns all seven reports", () => {
+  it("runDrawingChecks returns all eight reports", () => {
     const result = runDrawingChecks(createDefaultDocument("all"));
     expect(result.reports.map((r) => r.check)).toEqual([
       "empty-title-block-fields",
@@ -268,10 +269,59 @@ describe("drawing checks", () => {
       "open-outlines",
       "dimension-value",
       "tolerance-invalid",
+      "gdt-invalid",
       "duplicate-entities",
     ]);
     for (const r of result.reports) {
       expect(r.lookedAt.length).toBeGreaterThan(0);
     }
+  });
+
+  it("flags a non-positive GD&T value and an undefined datum when tags exist", () => {
+    let doc = createDefaultDocument("gdt");
+    const layerId = doc.layers[0]!.id;
+    doc = addEntity(doc, {
+      id: "tag-a",
+      type: "datumTag",
+      layerId,
+      origin: { x: 0, y: 0 },
+      letter: "A",
+    });
+    doc = addEntity(doc, {
+      id: "fcf-bad",
+      type: "gdtFrame",
+      layerId,
+      origin: { x: 20, y: 20 },
+      characteristic: "flatness",
+      value: 0,
+      primary: { letter: "B" },
+    });
+    const report = checkGdt(doc);
+    expect(report.check).toBe("gdt-invalid");
+    expect(report.lookedAt).toMatch(/1 feature-control/);
+    expect(report.findings.some((f) => f.entityIds?.includes("fcf-bad") && f.message.includes("> 0"))).toBe(
+      true,
+    );
+    expect(
+      report.findings.some(
+        (f) => f.entityIds?.includes("fcf-bad") && f.message.includes("no matching datum tag"),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag an undefined datum letter when the drawing has no datum tags", () => {
+    let doc = createDefaultDocument("gdt-none");
+    const layerId = doc.layers[0]!.id;
+    doc = addEntity(doc, {
+      id: "fcf",
+      type: "gdtFrame",
+      layerId,
+      origin: { x: 5, y: 5 },
+      characteristic: "position",
+      value: 0.1,
+      primary: { letter: "A" },
+    });
+    const report = checkGdt(doc);
+    expect(report.findings).toEqual([]);
   });
 });

@@ -34,6 +34,12 @@ export function translateEntity(e: CadEntity, dx: number, dy: number): CadEntity
         from: { x: e.from.x + dx, y: e.from.y + dy },
         to: { x: e.to.x + dx, y: e.to.y + dy },
       };
+    case "gdtFrame":
+    case "datumTag":
+      return {
+        ...e,
+        origin: { x: e.origin.x + dx, y: e.origin.y + dy },
+      };
     case "polyline":
       return {
         ...e,
@@ -144,6 +150,13 @@ export function rotateEntity(
         from: rot(e.from, origin, angleRad),
         to: rot(e.to, origin, angleRad),
       };
+    case "gdtFrame":
+    case "datumTag":
+      return {
+        ...e,
+        origin: rot(e.origin, origin, angleRad),
+        rotationDeg: (e.rotationDeg ?? 0) + (angleRad * 180) / Math.PI,
+      };
     case "polyline":
       return {
         ...e,
@@ -253,6 +266,16 @@ export function mirrorEntity(e: CadEntity, a: Vec2, b: Vec2): CadEntity {
         to: mirrorPoint(e.to, a, b),
         offset: -e.offset,
       };
+    case "gdtFrame":
+    case "datumTag": {
+      const rotDeg = e.rotationDeg ?? 0;
+      const axisDeg = (axisAng * 180) / Math.PI;
+      return {
+        ...e,
+        origin: mirrorPoint(e.origin, a, b),
+        rotationDeg: 2 * axisDeg - rotDeg,
+      };
+    }
     case "polyline":
       return {
         ...e,

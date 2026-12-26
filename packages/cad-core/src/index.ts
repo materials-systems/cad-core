@@ -80,7 +80,12 @@ export {
 
 export type {
   CadDocument,
+  DatumTagEntity,
   DimensionTolerance,
+  GdtCharacteristic,
+  GdtDatumRef,
+  GdtFrameEntity,
+  GdtMaterialCondition,
 } from "./domain/types";
 export type {
   ToleranceTableLookup,
@@ -96,6 +101,17 @@ export {
   parseToleranceFromDimensionText,
   toleranceIssues,
 } from "./domain/dimensionTolerance";
+export {
+  DATUM_LETTER_RE,
+  GDT_CHARACTERISTICS,
+  GDT_FALLBACK_LAYER,
+  GDT_HEIGHT_MM,
+  formatGdtDxfText,
+  gdtFrameIssues,
+  isGdtCharacteristic,
+  normalizeDatumLetter,
+  parseGdtDxfText,
+} from "./domain/gdt";
 export type {
   CadMaterial,
   CadMaterialAssignment,

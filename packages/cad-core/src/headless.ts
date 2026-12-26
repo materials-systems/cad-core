@@ -19,7 +19,12 @@ export type {
   CadMaterial,
   CadMaterialAssignment,
   CadMaterialSnapshot,
+  DatumTagEntity,
   DimensionTolerance,
+  GdtCharacteristic,
+  GdtDatumRef,
+  GdtFrameEntity,
+  GdtMaterialCondition,
   MaterialLibraryConfig,
   TitleBlock,
 } from "./domain/types";
@@ -37,6 +42,17 @@ export {
   parseToleranceFromDimensionText,
   toleranceIssues,
 } from "./domain/dimensionTolerance";
+export {
+  DATUM_LETTER_RE,
+  GDT_CHARACTERISTICS,
+  GDT_FALLBACK_LAYER,
+  GDT_HEIGHT_MM,
+  formatGdtDxfText,
+  gdtFrameIssues,
+  isGdtCharacteristic,
+  normalizeDatumLetter,
+  parseGdtDxfText,
+} from "./domain/gdt";
 export {
   DEFAULT_CAD_MATERIALS,
   entityAcceptsMaterial,

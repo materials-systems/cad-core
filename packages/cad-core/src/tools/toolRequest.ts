@@ -149,6 +149,43 @@ export function toolGuide(
     };
   }
 
+  if (tool === "gdtFrame") {
+    return {
+      title: "GD&T",
+      steps: [
+        {
+          id: "place",
+          label: "Place",
+          body: "Click the bottom-left of the feature control frame. Edit symbol, value, and datums in the inspector.",
+          awaitingClick: true,
+        },
+      ],
+      stepIndex: 0,
+    };
+  }
+
+  if (tool === "datumTag") {
+    return {
+      title: "DATUM",
+      steps: [
+        {
+          id: "letter",
+          label: "Letter",
+          body: "Type the datum letter (A–Z). Leave blank for A.",
+          input: { kind: "text", placeholder: "A" },
+        },
+        {
+          id: "place",
+          label: "Place",
+          body: "Click the triangle tip on the feature.",
+          input: { kind: "text", placeholder: "A" },
+          awaitingClick: true,
+        },
+      ],
+      stepIndex: hasPendingText ? 1 : 0,
+    };
+  }
+
   if (tool === "offset") {
     const steps: ToolGuideStep[] = [
       {

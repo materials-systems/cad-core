@@ -1,6 +1,80 @@
 # HANDOFF
 
-## Dimension tolerances and fits (this PR)
+## GD&T feature control frames and datum tags (this PR)
+
+### Goal
+
+Add optional ISO 1101 / ASME Y14.5 feature control frames and datum tags
+to 2D drawings. Existing documents without GD&T entities must load and
+render identically. Do not change ISO 7200/5457 title-block/frame
+behaviour, dimension `tolerance` (PR #13), or Phase 0 3D kernel code.
+Review-only PR; do not merge, publish, or deploy.
+
+### Done so far
+
+- **Model** — optional `gdtFrame` and `datumTag` entities. Frames store
+  characteristic (flatness, position, runout, …), a tolerance value,
+  optional diameter `Ø` and MMC/LMC modifiers, and primary/secondary/
+  tertiary datum refs. Datum tags store a 1–2 letter identifier with a
+  triangle at the attachment point. No document version bump.
+- **Checks** — `gdt-invalid`: non-positive/non-finite value, unknown
+  characteristic, invalid datum letter, datum order, and (only when the
+  drawing already has datum tags) a frame that references a letter with
+  no matching tag.
+- **Rendering** — compartmentalized frames and datum triangles/boxes on
+  the 2D canvas, SVG, and PDF (PDF reuses SVG).
+- **DXF** — `TOLERANCE` entity with a parseable group-1 payload
+  (`FCF|…` / `DATUM|…`) plus geometric `LINE`/`TEXT` on `GDT-FALLBACK`
+  (skipped on import so round-trip stays typed). AutoCAD `{\Fgdt;}`
+  strings are accepted on import when practical.
+- **UI** — draw tools + inspector fields; i18n en / de / sv / fi / fr.
+- **cad-mcp** — `add_entities` drafts, schema, help/spec, SKILL.md.
+- cad-core stays host-neutral (no MCP keys, no brand/cloud lock-in).
+
+### Files that matter
+
+- `packages/cad-core/src/domain/gdt.ts` (+ `.test.ts`)
+- `packages/cad-core/src/domain/types.ts`, `checks.ts`, `bounds.ts`
+- `packages/cad-core/src/viewport/CadCanvas.tsx`
+- `packages/cad-core/src/io/svg.ts`, `dxf.ts`, `dxfImport.ts`
+- `packages/cad-core/src/ui/Inspector.tsx`, `src/i18n/messages.ts`
+- `packages/cad-core/src/tools/catalog.ts`, `commitDraft.ts`
+- `packages/cad-mcp/src/schemas.ts`, `session.ts`, `spec.ts`, `SKILL.md`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. In the demo editor: place a datum tag `[A]`, then a position frame
+   `Ø0.1 Ⓜ | A`; confirm canvas / SVG / PDF match; run drawing checks
+   on a zero-value frame and a `B` datum with only tag `A` present.
+2. Export DXF and re-open: typed `gdtFrame` / `datumTag` come back;
+   `GDT-FALLBACK` geometry is not duplicated as lines.
+
+### Open questions
+
+- Should composite frames (multiple stacked FCFs) and all-around /
+  projected / tangent-plane / unequally-disposed modifiers be a later
+  slice, or folded into this entity now?
+- Datum triangle filled vs hollow: ISO uses fill to mean “on the
+  outline” vs extension. Is the inspector toggle enough, or should
+  attach-to-dimension-line come next?
+- DXF `TOLERANCE` group 1 is our compact payload so cad-core can
+  round-trip. AutoCAD will also see the geometric fallback. Drop the
+  native `TOLERANCE` and keep only geometry?
+
+**Sources used (public; ISO/ASME figure plates not copied):**
+
+- Characteristic list and FCF compartment order: ISO 1101 / ASME Y14.5
+  summaries (Wikipedia Geometric dimensioning and tolerancing;
+  public drafting guides).
+- Unicode / reconstructed symbol geometry for canvas and SVG; not a
+  scan of standard plates.
+- AutoCAD GDT.shx letter map for optional `{\Fgdt;}` import
+  (public DXF TOLERANCE notes).
+
+---
+
+## Dimension tolerances and fits (PR #13)
 
 ### Goal
 

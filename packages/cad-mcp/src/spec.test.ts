@@ -32,6 +32,9 @@ describe("help / spec grammar", () => {
     expect(HELP_TEXT).toContain("dimensionMismatch");
     expect(HELP_TEXT).toContain("tolerance?");
     expect(HELP_TEXT).toContain("tolerance-invalid");
+    expect(HELP_TEXT).toContain("gdtFrame");
+    expect(HELP_TEXT).toContain("datumTag");
+    expect(HELP_TEXT).toContain("gdt-invalid");
     expect(HELP_TEXT).toContain("cad-mcp spec");
     expect(HELP_TEXT).toContain("create_drawing --name bracket");
     expect(HELP_TEXT).toContain("add_entities --json");

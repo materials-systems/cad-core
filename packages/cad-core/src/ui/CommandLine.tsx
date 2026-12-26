@@ -61,7 +61,7 @@ export function CommandLine() {
   const canGoNext = !!step?.input;
 
   useEffect(() => {
-    if (activeTool !== "text") return;
+    if (activeTool !== "text" && activeTool !== "datumTag") return;
     setValue(pendingTextContent);
   }, [activeTool]);
 
@@ -154,7 +154,7 @@ export function CommandLine() {
       }
     }
 
-    if (tool === "text") {
+    if (tool === "text" || tool === "datumTag") {
       // Place → Text (keep typed content in the field)
       setPendingTextContent("");
       return;
@@ -220,9 +220,9 @@ export function CommandLine() {
     const state = useCadStore.getState();
     const trimmed = value.trim();
 
-    if (state.activeTool === "text") {
-      if (!trimmed) return;
-      state.setPendingTextContent(trimmed);
+    if (state.activeTool === "text" || state.activeTool === "datumTag") {
+      if (state.activeTool === "text" && !trimmed) return;
+      state.setPendingTextContent(trimmed || (state.activeTool === "datumTag" ? "A" : ""));
       popupInputRef.current?.blur();
       inputRef.current?.blur();
       return;
@@ -796,7 +796,8 @@ export function CommandLine() {
           onChange={(e) => {
             const next = e.target.value;
             setValue(next);
-            if (activeTool === "text") setPendingTextContent(next);
+            if (activeTool === "text" || activeTool === "datumTag")
+              setPendingTextContent(next);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -805,7 +806,8 @@ export function CommandLine() {
             }
             if (e.key === "Escape") {
               setValue("");
-              if (activeTool === "text") setPendingTextContent("");
+              if (activeTool === "text" || activeTool === "datumTag")
+                setPendingTextContent("");
               setDraft(null);
               (e.target as HTMLInputElement).blur();
             }

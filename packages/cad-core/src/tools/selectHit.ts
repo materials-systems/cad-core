@@ -77,6 +77,9 @@ export function entitySamplePoints(e: CadEntity): Vec2[] {
       return samplePill(e.origin, e.width, e.height, 12);
     case "dimension":
       return [e.from, e.to, midpoint(e.from, e.to)];
+    case "gdtFrame":
+    case "datumTag":
+      return [e.origin];
     case "polyline":
       return samplePolylineVertices(e.vertices, e.closed, 16);
     case "arc":

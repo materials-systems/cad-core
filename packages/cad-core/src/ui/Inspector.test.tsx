@@ -77,6 +77,44 @@ describe("Inspector density + field commit", () => {
     expect(width.value).toBe("30.00");
   });
 
+  it("shows GD&T characteristic, value, and datum fields", () => {
+    const doc = createDefaultDocument("gdt-inspect");
+    const layerId = doc.layers[0]!.id;
+    useCadStore.setState({
+      doc: addEntity(doc, {
+        id: "e-gdt",
+        type: "gdtFrame",
+        layerId,
+        origin: { x: 5, y: 5 },
+        characteristic: "position",
+        value: 0.1,
+        diameter: true,
+        primary: { letter: "A" },
+      }),
+      selectedIds: ["e-gdt"],
+      sceneSelection: [],
+      activeFeatureId: null,
+      selectedFace: null,
+      selectedFaceInfo: null,
+      planViewMeshes: [],
+      bodyMassById: {},
+    });
+    render(<Inspector />);
+    expect(screen.getByLabelText("Characteristic")).toBeTruthy();
+    expect((screen.getByLabelText("Characteristic") as HTMLSelectElement).value).toBe(
+      "position",
+    );
+    expect(screen.getByLabelText("Tolerance")).toBeTruthy();
+    expect(screen.getByLabelText("Primary datum")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Characteristic"), {
+      target: { value: "flatness" },
+    });
+    const after = useCadStore.getState().doc.entities["e-gdt"];
+    expect(after && after.type === "gdtFrame" ? after.characteristic : "").toBe(
+      "flatness",
+    );
+  });
+
   it("shows sketch counts on one stats row and body volume/area as a pair", () => {
     let doc = createDefaultDocument("inspect");
     const layerId = doc.layers[0]!.id;

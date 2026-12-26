@@ -260,6 +260,50 @@ describe("DXF export + import", () => {
     expect(pin?.radius).toBeCloseTo(2.5, 6);
   });
 
+  it("round-trips a feature control frame and datum tag via TOLERANCE", () => {
+    let doc = createDefaultDocument("gdt-dxf");
+    const layerId = doc.layers[0]!.id;
+    doc = addEntity(doc, {
+      id: "fcf",
+      type: "gdtFrame",
+      layerId,
+      origin: { x: 15, y: 25 },
+      characteristic: "perpendicularity",
+      value: 0.05,
+      diameter: true,
+      materialCondition: "mmc",
+      primary: { letter: "A" },
+      secondary: { letter: "B" },
+      rotationDeg: 0,
+    });
+    doc = addEntity(doc, {
+      id: "dat",
+      type: "datumTag",
+      layerId,
+      origin: { x: 40, y: 10 },
+      letter: "A",
+    });
+    const dxf = documentToDxf(doc);
+    expect(dxf).toMatch(/TOLERANCE/);
+    expect(dxf).toContain("FCF|perpendicularity|");
+    expect(dxf).toContain("DATUM|A|");
+    expect(dxf).toContain("GDT-FALLBACK");
+    const { document, skipped } = importDxf(dxf, { name: "gdt.dxf" });
+    expect(skipped).toEqual([]);
+    const fcf = byType(document, "gdtFrame")[0]!;
+    expect(fcf.characteristic).toBe("perpendicularity");
+    expect(fcf.value).toBeCloseTo(0.05);
+    expect(fcf.diameter).toBe(true);
+    expect(fcf.materialCondition).toBe("mmc");
+    expect(fcf.primary?.letter).toBe("A");
+    expect(fcf.secondary?.letter).toBe("B");
+    expect(fcf.origin.x).toBeCloseTo(15, 6);
+    const tag = byType(document, "datumTag")[0]!;
+    expect(tag.letter).toBe("A");
+    expect(tag.origin.x).toBeCloseTo(40, 6);
+    expect(ents(document).map((e) => e.type).sort()).toEqual(["datumTag", "gdtFrame"]);
+  });
+
   it("rejects binary DXF", () => {
     const raw = "AutoCAD Binary DXF\r\n\u001a\u0000";
     expect(() => importDxf(raw)).toThrow(/Binary DXF/i);

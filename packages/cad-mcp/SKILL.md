@@ -25,7 +25,7 @@ MCP tools and CLI commands are the same layer:
 | `export_drawing` | `json` \| `dxf` \| `svg` |
 | `help` / `spec` | grammar |
 
-Entity types: `line`, `circle`, `arc`, `polyline`, `spline`, `text`, `dimension`, `rect`. Angles are radians. `lineStyle` is `solid` \| `dashed` \| `center`. Dimension `tolerance` is optional (`none` \| `symmetric` \| `deviation` \| `limits` \| `fit`); fit labels are user-entered (no built-in ISO 286 table).
+Entity types: `line`, `circle`, `arc`, `polyline`, `spline`, `text`, `dimension`, `rect`, `gdtFrame`, `datumTag`. Angles are radians. `lineStyle` is `solid` \| `dashed` \| `center`. Dimension `tolerance` is optional (`none` \| `symmetric` \| `deviation` \| `limits` \| `fit`); fit labels are user-entered (no built-in ISO 286 table). `gdtFrame` is an ISO 1101 / ASME Y14.5 feature control frame (`characteristic`, `value`, optional `diameter` / `mmc`|`lmc`, datum refs). `datumTag` is a letter tag such as `[A]`.
 
 ## Check report
 

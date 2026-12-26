@@ -10,6 +10,7 @@ import {
   DIM_TOLERANCE_TEXT_SCALE,
   type DimLabelPieces,
 } from "../domain/dimensionTolerance";
+import { gdtLayout, pathCmdsToD, type GdtLayout } from "../domain/gdt";
 import { visibleEntities } from "../domain/document";
 import { samplePill } from "../domain/ellipsePill";
 import { sheetExtentMm, titleBlockRect } from "../domain/sheet";
@@ -153,6 +154,11 @@ export function documentToSvg(doc: CadDocument): string {
       parts.push(
         `<text x="${e.origin.x}" y="${-e.origin.y}" font-size="${e.heightMm}" fill="${stroke}">${escapeXml(e.content)}</text>`,
       );
+    } else if (e.type === "gdtFrame" || e.type === "datumTag") {
+      const layout = gdtLayout(e);
+      expand(layout.bounds.minX, layout.bounds.minY);
+      expand(layout.bounds.maxX, layout.bounds.maxY);
+      parts.push(gdtLayoutToSvg(layout, stroke, sw));
     } else if (e.type === "spline" && e.controlPoints.length >= 2) {
       const samples = sampleCatmullRom(e.controlPoints, 16, !!e.closed);
       for (const v of samples) expand(v.x, v.y);
@@ -252,6 +258,38 @@ export function dimensionLabelToSvg(
     );
   }
   return `<g transform="translate(${svgNum(x)} ${svgNum(y)}) rotate(${svgNum(angDeg)})">${texts.join("")}</g>`;
+}
+
+function gdtLayoutToSvg(layout: GdtLayout, stroke: string, sw: number): string {
+  const bits: string[] = [];
+  for (const s of layout.segs) {
+    bits.push(
+      `<line x1="${s.a.x}" y1="${-s.a.y}" x2="${s.b.x}" y2="${-s.b.y}" stroke="${stroke}" stroke-width="${sw}" fill="none" />`,
+    );
+  }
+  for (const poly of layout.polys) {
+    if (poly.points.length < 2) continue;
+    const d = poly.points
+      .map((p, i) => `${i === 0 ? "M" : "L"}${p.x} ${-p.y}`)
+      .join(" ");
+    bits.push(
+      `<path d="${d}${poly.closed ? " Z" : ""}" ${poly.filled ? `fill="${stroke}"` : `fill="none"`} stroke="${stroke}" stroke-width="${sw}" />`,
+    );
+  }
+  for (const sym of layout.symbols) {
+    const d = pathCmdsToD(sym.cmds, true);
+    if (d) {
+      bits.push(
+        `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" />`,
+      );
+    }
+  }
+  for (const g of layout.glyphs) {
+    bits.push(
+      `<text x="${g.at.x}" y="${-g.at.y}" font-size="${g.height}" fill="${stroke}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${-(g.rotationDeg)} ${g.at.x} ${-g.at.y})">${escapeXml(g.text)}</text>`,
+    );
+  }
+  return bits.join("\n    ");
 }
 
 function escapeXml(s: string): string {

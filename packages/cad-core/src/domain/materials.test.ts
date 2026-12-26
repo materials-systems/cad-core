@@ -115,6 +115,15 @@ describe("closed vs open 2D eligibility", () => {
       },
       { id: "d", type: "dimension", layerId, from: { x: 0, y: 0 }, to: { x: 10, y: 0 }, offset: 10 },
       { id: "t", type: "text", layerId, origin: { x: 0, y: 0 }, content: "Hi", heightMm: 3 },
+      {
+        id: "g",
+        type: "gdtFrame",
+        layerId,
+        origin: { x: 0, y: 0 },
+        characteristic: "flatness",
+        value: 0.1,
+      },
+      { id: "dt", type: "datumTag", layerId, origin: { x: 1, y: 1 }, letter: "A" },
     ];
     for (const e of open) {
       expect(isClosedOutlineEntity(e), e.type).toBe(false);

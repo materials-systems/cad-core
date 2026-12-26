@@ -180,6 +180,16 @@ export function entityAabb(entity: CadEntity): Aabb | null {
         maxY: Math.max(entity.from.y, entity.to.y) + off,
       };
     }
+    case "gdtFrame":
+    case "datumTag": {
+      const h = entity.heightMm ?? 7;
+      return {
+        minX: entity.origin.x,
+        minY: entity.origin.y - h,
+        maxX: entity.origin.x + h * 4,
+        maxY: entity.origin.y + h,
+      };
+    }
     case "ellipse":
       return {
         minX: entity.center.x - entity.radiusX,

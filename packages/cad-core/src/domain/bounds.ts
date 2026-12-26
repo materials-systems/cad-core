@@ -1,6 +1,7 @@
 import { samplePolylineVertices } from "./bulge";
 import { visibleEntities } from "./document";
 import { ellipseBounds, pillBounds } from "./ellipsePill";
+import { gdtLayout } from "./gdt";
 import { sheetExtentMm } from "./sheet";
 import { sampleCatmullRom } from "./spline";
 import type { CadDocument, CadEntity, Vec2 } from "./types";
@@ -47,6 +48,16 @@ export function entityBounds(e: CadEntity): Aabb {
         maxX: Math.max(e.from.x, e.to.x),
         maxY: Math.max(e.from.y, e.to.y) + Math.abs(e.offset),
       };
+    case "gdtFrame":
+    case "datumTag": {
+      const b = gdtLayout(e).bounds;
+      return {
+        minX: b.minX,
+        minY: b.minY,
+        maxX: b.maxX,
+        maxY: b.maxY,
+      };
+    }
     case "polyline": {
       const samples = samplePolylineVertices(e.vertices, e.closed, 32);
       const xs = samples.map((v) => v.x);

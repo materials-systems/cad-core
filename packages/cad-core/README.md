@@ -87,12 +87,12 @@ known. No product branding is hardcoded in cad-core.
 
 The editor **Open** action accepts JSON and ASCII DXF. Import maps LINE,
 CIRCLE, ARC, LWPOLYLINE, POLYLINE, SPLINE, TEXT, MTEXT, DIMENSION (linear /
-aligned) and INSERT (exploded when the block exists). Layers and line styles
-are kept. Unmapped entity types are counted in the skip report instead of
-being dropped silently.
+aligned), TOLERANCE (GD&T feature control frames and datum tags), and INSERT
+(exploded when the block exists). Layers and line styles are kept. Unmapped
+entity types are counted in the skip report instead of being dropped silently.
 
 Export writes ASCII DXF with lines, circles, ellipses, arcs, polylines,
-splines, text, and dimensions.
+splines, text, dimensions, and GD&T (`TOLERANCE` plus geometric fallback).
 
 ### DWG
 
@@ -106,9 +106,10 @@ DXF. Binary DXF is also out of scope unless a sample requires it.
 `runDrawingChecks(doc)` reports empty title-block fields, entities outside
 the sheet, open outlines that look intended to be closed, dimensions whose
 shown value does not match measured geometry, invalid dimension tolerances
-(inverted bounds or a fit label that is not a hole/shaft class), and
-duplicate or overlapping entities. Each check says what it looked at and
-when it could not check.
+(inverted bounds or a fit label that is not a hole/shaft class), invalid
+GD&T frames (non-positive value, unknown characteristic, undefined datum
+letter when datum tags exist), and duplicate or overlapping entities. Each
+check says what it looked at and when it could not check.
 
 ## Dimension tolerances
 
@@ -134,6 +135,21 @@ DXF export writes the tolerance into the DIMENSION text override (`%%p` for
 ±, `\Supper^lower;` for stacked figures). On import, a recognisable ± /
 stacked / fit override is mapped back to `tolerance`; other overrides stay
 as `shownText`.
+
+## GD&T feature control frames
+
+Optional `gdtFrame` and `datumTag` entities (ISO 1101 / ASME Y14.5 style).
+Omitted from existing documents, so those load and render unchanged.
+
+A feature control frame stores the geometric characteristic, a tolerance
+value, optional diameter `Ø` and MMC/LMC modifiers, and up to three datum
+references. Datum tags store a letter (e.g. `[A]`) with a triangle at the
+attachment point. Canvas, SVG, and PDF (via SVG) draw compartmentalized
+frames. DXF uses a `TOLERANCE` entity for round-trip plus geometric
+`LINE`/`TEXT` on layer `GDT-FALLBACK` (skipped on import).
+
+ISO/ASME figure plates are not copied; symbols are reconstructed from
+public descriptions of the characteristic marks.
 
 ## Demo
 

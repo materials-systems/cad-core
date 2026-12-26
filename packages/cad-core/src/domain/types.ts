@@ -220,6 +220,74 @@ export type ArcEntity = EntityBase & {
   ccw: boolean;
 };
 
+/**
+ * ISO 1101 / ASME Y14.5 geometric characteristic (first FCF compartment).
+ * Stored as an id so rendering can swap symbol sets without a version bump.
+ */
+export type GdtCharacteristic =
+  | "straightness"
+  | "flatness"
+  | "circularity"
+  | "cylindricity"
+  | "profileOfLine"
+  | "profileOfSurface"
+  | "angularity"
+  | "parallelism"
+  | "perpendicularity"
+  | "position"
+  | "concentricity"
+  | "symmetry"
+  | "circularRunout"
+  | "totalRunout";
+
+/** Material condition modifier in a tolerance or datum compartment. */
+export type GdtMaterialCondition = "mmc" | "lmc";
+
+export type GdtDatumRef = {
+  letter: string;
+  materialCondition?: GdtMaterialCondition;
+};
+
+/**
+ * Feature control frame (ISO 1101 / ASME Y14.5). Optional entity — drawings
+ * without these load and render identically.
+ */
+export type GdtFrameEntity = EntityBase & {
+  type: "gdtFrame";
+  /** Bottom-left of the frame in model mm. */
+  origin: Vec2;
+  /** Frame +x reading direction, degrees CCW from +X. */
+  rotationDeg?: number;
+  /** Compartment height (mm). Default 7. */
+  heightMm?: number;
+  characteristic: GdtCharacteristic;
+  /** Tolerance value (mm). Must be finite and > 0. */
+  value: number;
+  /** Diameter symbol Ø in the tolerance compartment. */
+  diameter?: boolean;
+  materialCondition?: GdtMaterialCondition;
+  primary?: GdtDatumRef;
+  secondary?: GdtDatumRef;
+  tertiary?: GdtDatumRef;
+};
+
+/**
+ * Datum feature identifier (e.g. [A]). Triangle tip is `origin`.
+ */
+export type DatumTagEntity = EntityBase & {
+  type: "datumTag";
+  /** Triangle tip (attachment to the feature) in model mm. */
+  origin: Vec2;
+  /** Box sits along this direction from the tip. Degrees CCW from +X. */
+  rotationDeg?: number;
+  /** Box height (mm). Default 7. */
+  heightMm?: number;
+  /** Datum letter, typically A–Z (one or two characters). */
+  letter: string;
+  /** Filled triangle (on outline). Default true. */
+  filled?: boolean;
+};
+
 export type CadEntity =
   | LineEntity
   | RectEntity
@@ -227,6 +295,8 @@ export type CadEntity =
   | EllipseEntity
   | PillEntity
   | DimensionEntity
+  | GdtFrameEntity
+  | DatumTagEntity
   | PolylineEntity
   | ArcEntity
   | TextEntity
@@ -1014,6 +1084,8 @@ export type ToolId =
   | "spline"
   | "text"
   | "dimension"
+  | "gdtFrame"
+  | "datumTag"
   | "move"
   | "copy"
   | "rotate"
