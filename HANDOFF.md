@@ -1,5 +1,73 @@
 # HANDOFF
 
+## 3D Kernel Phase 2 (this PR)
+
+### Goal
+
+Implement exact circles and cylinders in `crates/cad-geom-curves` and
+`crates/cad-kernel-3d` on top of merged Phase 0 & Phase 1. Strictly Phase 2:
+no general booleans between curved solids, STEP, fillets/chamfers, or NURBS.
+Do not change `crates/cad-kernel` public WASM, 2D drafting, or OCCT as the
+default editor backend. Keep cad-core 100% Apache-2.0 and host-neutral.
+Review-only PR; do not merge, publish, or deploy.
+
+### Done so far
+
+- **Curves** — `CircleLoop`, AutoCAD bulge arcs (`tan(sweep/4)`), `param_range`
+  / `endpoints` on `Curve2`. Ellipse extrusion stays faceted (no elliptic
+  cylinder surface in this phase).
+- **Analytic surfaces** — `Cylinder`, `Cone`, `Sphere`, `Torus` on
+  `Surface` / `SurfaceRec`, with eval, normal, and frame. Edges store
+  `CurveRec::Circle` / `Arc` / `Ellipse`; closed circular edges have
+  `start == end`.
+- **Exact extrude** — a circle/arc profile becomes one cylindrical face
+  (seam used twice), not a fan of planes. Caps keep exact circular edges.
+  Box + Ø10 through-hole is 7 faces; solid cylinder is 3 (OCCT match).
+  Volume is `π r² h` / `48000 − 500π`, not a polygon approximation.
+- **Exact revolve** — lines ∥ axis → cylinder, ⟂ → plane, angled → cone;
+  arcs on-axis → sphere, off-axis → torus. Rectangle revolve is a 4-face
+  tube (`3000π` mm³ exact). Faceted path remains the fallback.
+- **Tessellation** — curved faces sampled to chord/angle tolerance;
+  face groups and edge polylines keep stable provenance ids.
+- **Direct edits** — `offset_face` / `move_face` on a cylinder change
+  radius; moving a planar cap changes height; `move_edge` on a circular
+  edge does the same radially or axially. Returns an old→new id map.
+- **WASM** — `API_VERSION = 2`, same `kernel3d_eval({ op, args })` ops.
+  Editor still uses OCCT. No npm publish.
+
+### Files that matter
+
+- `crates/cad-geom-curves/src/{curve2,profile}.rs`
+- `crates/cad-kernel-3d/src/geom.rs`, `ops/{analytic,extrude,revolve,mass,edit,transform,builder}.rs`
+- `crates/cad-kernel-3d/src/{mesh,api,wasm}.rs`
+- `crates/cad-kernel-3d/tests/{extrude,ops,fixtures,api}.rs`
+- `crates/cad-kernel-3d/tests/fixtures/box-through-hole-d10/`
+- `crates/cad-kernel-3d/{DECISIONS,TOLERANCES,README}.md`
+- `packages/cad-core/src/kernel3d/pkg/` (committed WASM)
+- `packages/cad-core/src/kernel3d/kernel3d.test.ts`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Phase 3: general booleans between curved solids (still `Unsupported`
+   today), then STEP export/import.
+2. Dedicated comparison PR before switching any editor `faceOffset` /
+   `edgeMove` / imprint path off OCCT onto this kernel.
+
+### Open questions
+
+- Should `offset_face` on a hole wall treat positive distance as “add
+  material” (shrink radius) or “grow the cylinder” (enlarge the hole)?
+  Today it is `new_r = radius + distance`.
+- Partial-revolve spherical/toroidal patches use full-sphere / full-torus
+  mass formulas when the face is not a complete surface; numeric UV flux
+  would be more accurate for open patches.
+- WASM `kernel3d_eval` still uses adjacent tagging `{ op, args }` because
+  `boolean` already has an `op` field. Keep that, or rename boolean kind
+  to `mode`?
+
+---
+
 ## 3D Kernel Phase 1 (this PR)
 
 ### Goal

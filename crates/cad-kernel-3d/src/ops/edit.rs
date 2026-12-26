@@ -28,17 +28,16 @@ fn require_planar_neighborhood(model: &Model, face: FaceId) -> Result<(), Kernel
         .face(face)
         .ok_or_else(|| KernelError::invalid_input("unknown face"))?;
     if f.surface.is_none() {
-        return Err(KernelError::unsupported("face has no plane"));
-    }
-    let adj = adjacent_faces(model, face)?;
-    for af in adj {
-        if model.surface_frame(af).is_none() {
-            return Err(KernelError::unsupported(
-                "adjacent face is not planar; curved direct edits are Phase 2+",
-            ));
-        }
+        return Err(KernelError::unsupported("face has no surface"));
     }
     Ok(())
+}
+
+fn is_cylinder(model: &Model, face: FaceId) -> bool {
+    matches!(
+        model.surface_rec(face),
+        Some(crate::geom::SurfaceRec::Cylinder { .. })
+    )
 }
 
 fn adjacent_faces(model: &Model, face: FaceId) -> Result<Vec<FaceId>, KernelError> {
@@ -66,6 +65,34 @@ fn adjacent_faces(model: &Model, face: FaceId) -> Result<Vec<FaceId>, KernelErro
         }
     }
     Ok(out)
+}
+
+fn face_curve_ids(model: &Model, face: FaceId) -> Vec<crate::topo::CurveId> {
+    let mut out = Vec::new();
+    let Some(f) = model.face(face) else {
+        return out;
+    };
+    for lid in &f.loops {
+        let Some(loop_) = model.loops.get(lid.0 as usize) else {
+            continue;
+        };
+        let mut cur = loop_.first;
+        let start = cur;
+        loop {
+            let c = &model.coedges[cur.0 as usize];
+            let e = &model.edges[c.edge.0 as usize];
+            if let Some(cid) = e.curve {
+                if !out.contains(&cid) {
+                    out.push(cid);
+                }
+            }
+            cur = c.next;
+            if cur == start {
+                break;
+            }
+        }
+    }
+    out
 }
 
 fn face_vertices(model: &Model, face: FaceId) -> Result<Vec<VertexId>, KernelError> {
@@ -188,6 +215,9 @@ pub fn offset_face(
             .with_entities(vec![face_id.into()])
     })?;
     require_planar_neighborhood(model, fid)?;
+    if is_cylinder(model, fid) {
+        return offset_cylinder(model, fid, distance, edit_id, face_id);
+    }
     let (origin, normal) = plane_of_face(model, fid)?;
     let new_origin = origin + normal * distance;
     let mut out = model.clone();
@@ -221,6 +251,12 @@ pub fn move_face(
             .with_entities(vec![face_id.into()])
     })?;
     require_planar_neighborhood(model, fid)?;
+    if is_cylinder(model, fid) {
+        let rec = model.surface_rec(fid).unwrap();
+        let n = rec.as_surface().normal(0.0, 0.0);
+        let distance = translation.dot(n);
+        return offset_cylinder(model, fid, distance, edit_id, face_id);
+    }
     let (origin, normal) = plane_of_face(model, fid)?;
     let new_origin = origin + translation;
     let mut out = model.clone();
@@ -245,6 +281,12 @@ fn move_face_plane(
     new_origin: Point3,
     normal: Vec3,
 ) -> Result<(), KernelError> {
+    let old_origin = model
+        .surface_frame(face)
+        .map(|f| f.origin)
+        .unwrap_or(new_origin);
+    let delta = normal * ((new_origin - old_origin).dot(normal));
+    let curve_ids = face_curve_ids(model, face);
     let verts = face_vertices(model, face)?;
     for v in verts {
         let incident = faces_of_vertex(model, v);
@@ -297,6 +339,34 @@ fn move_face_plane(
         f.origin = new_origin;
         model.surfaces[sid.0 as usize] = SurfaceRec::from_frame(f);
     }
+    // Slide circular edges that live on this plane (cylinder caps).
+    for cid in curve_ids {
+        let Some(c) = model.curves.get(cid.0 as usize) else {
+            continue;
+        };
+        let Some(mut cf) = c.frame() else {
+            continue;
+        };
+        cf.origin = cf.origin + delta;
+        let updated = match c {
+            crate::geom::CurveRec::Circle { radius, .. } => {
+                crate::geom::CurveRec::circle(cf, *radius)
+            }
+            crate::geom::CurveRec::Arc {
+                radius,
+                start_angle,
+                sweep,
+                ..
+            } => crate::geom::CurveRec::arc(cf, *radius, *start_angle, *sweep),
+            crate::geom::CurveRec::Ellipse {
+                x_radius,
+                y_radius,
+                ..
+            } => crate::geom::CurveRec::ellipse(cf, *x_radius, *y_radius),
+            crate::geom::CurveRec::Line { .. } => continue,
+        };
+        model.curves[cid.0 as usize] = updated;
+    }
     // Refresh adjacent face frames from their vertices.
     for af in adjacent_faces(model, face)? {
         refresh_face_frame(model, af)?;
@@ -305,7 +375,90 @@ fn move_face_plane(
     Ok(())
 }
 
+fn offset_cylinder(
+    model: &Model,
+    face: FaceId,
+    distance: f64,
+    edit_id: &str,
+    face_id: &str,
+) -> Result<EditResult, KernelError> {
+    let rec = model
+        .surface_rec(face)
+        .ok_or_else(|| KernelError::unsupported("face has no cylinder"))?;
+    let crate::geom::SurfaceRec::Cylinder { radius, .. } = rec else {
+        return Err(KernelError::unsupported("face is not a cylinder"));
+    };
+    let new_r = radius + distance;
+    if !(new_r > MODEL_TOL_MM) {
+        return Err(KernelError::invalid_input(
+            "offset would collapse the cylinder",
+        ));
+    }
+    let frame = rec.frame();
+    let mut out = model.clone();
+    // Update the cylinder surface radius.
+    if let Some(sid) = out.faces[face.0 as usize].surface {
+        out.surfaces[sid.0 as usize] = crate::geom::SurfaceRec::cylinder(frame, new_r);
+    }
+    // Scale circular edges sharing this face about the axis, and move vertices radially.
+    let verts = face_vertices(&out, face)?;
+    for v in verts {
+        let p = out.vertex_point(v).unwrap();
+        let d = p - frame.origin;
+        let axial = frame.z_dir * d.dot(frame.z_dir);
+        let radial = d - axial;
+        let rl = radial.length();
+        if rl > MODEL_TOL_MM {
+            let nrad = radial / rl;
+            let q = frame.origin + axial + nrad * new_r;
+            out.vertices[v.0 as usize].point = [q.x, q.y, q.z];
+        }
+    }
+    let curve_ids = face_curve_ids(&out, face);
+    for cid in curve_ids {
+        let Some(c) = out.curves.get(cid.0 as usize) else {
+            continue;
+        };
+        let Some(cf) = c.frame() else {
+            continue;
+        };
+        let ax = cf.z_dir.cross(frame.z_dir).length();
+        let off = (cf.origin - frame.origin).cross(frame.z_dir).length();
+        if ax > 1e-8 || off > 1e-6 {
+            continue;
+        }
+        if let Some(c) = out.curves.get_mut(cid.0 as usize) {
+            match c {
+                crate::geom::CurveRec::Circle { radius, .. }
+                | crate::geom::CurveRec::Arc { radius, .. } => {
+                    *radius = new_r;
+                }
+                _ => {}
+            }
+        }
+    }
+    let src = EntityId(face_id.into());
+    let mut map = identity_id_map(&out);
+    apply_offset_ids(&mut out, edit_id, &src);
+    if let Some(pair) = map.faces.iter_mut().find(|(o, _)| o == face_id) {
+        pair.1 = crate::provenance::face_id_edit_offset(edit_id, &src)
+            .0
+            .clone();
+    }
+    Ok(EditResult {
+        model: out,
+        id_map: map,
+    })
+}
+
 fn refresh_face_frame(model: &mut Model, face: FaceId) -> Result<(), KernelError> {
+    if !model
+        .surface_rec(face)
+        .map(|s| s.is_planar())
+        .unwrap_or(true)
+    {
+        return Ok(());
+    }
     let pts = {
         let f = &model.faces[face.0 as usize];
         let outer = f
@@ -361,6 +514,17 @@ pub fn move_edge(
         require_planar_neighborhood(model, *f)?;
     }
 
+    // Circular edge: radial component changes cylinder/circle radius; axial
+    // component slides the circle along a cylinder axis.
+    if let Some(curve) = model.edge_curve(eid) {
+        if matches!(
+            curve,
+            crate::geom::CurveRec::Circle { .. } | crate::geom::CurveRec::Arc { .. }
+        ) {
+            return move_circular_edge(model, eid, edge_id, translation, edit_id, &incident_faces);
+        }
+    }
+
     let mut out = model.clone();
     for vid in [e.start, e.end] {
         let p = out.vertex_point(vid).unwrap();
@@ -404,7 +568,80 @@ pub fn move_edge(
     })
 }
 
+fn move_circular_edge(
+    model: &Model,
+    eid: crate::topo::EdgeId,
+    edge_id: &str,
+    translation: Vec3,
+    edit_id: &str,
+    incident_faces: &[FaceId],
+) -> Result<EditResult, KernelError> {
+    let curve = model
+        .edge_curve(eid)
+        .ok_or_else(|| KernelError::unsupported("edge has no curve"))?
+        .clone();
+    let frame = curve
+        .frame()
+        .ok_or_else(|| KernelError::unsupported("circular edge has no frame"))?;
+    let radial_dir = {
+        let p = model.vertex_point(model.edges[eid.0 as usize].start).unwrap();
+        let d = p - frame.origin;
+        let ax = frame.z_dir * d.dot(frame.z_dir);
+        let rad = d - ax;
+        rad.normalized().unwrap_or(frame.x_dir)
+    };
+    let dr = translation.dot(radial_dir);
+    let dz = translation.dot(frame.z_dir);
+    // Prefer a cylindrical neighbour for radius edits.
+    if dr.abs() > MODEL_TOL_MM {
+        if let Some(&cyl) = incident_faces.iter().find(|f| is_cylinder(model, **f)) {
+            let face_id = model.faces[cyl.0 as usize].stable_id.0.clone();
+            return offset_cylinder(model, cyl, dr, edit_id, &face_id);
+        }
+    }
+    if dz.abs() <= MODEL_TOL_MM && dr.abs() <= MODEL_TOL_MM {
+        // No-op translation still returns an id map with the moved edge.
+        let mut out = model.clone();
+        let mut map = identity_id_map(&out);
+        let src = EntityId(edge_id.into());
+        let new_e = crate::provenance::edge_id_edit_moved(edit_id, &src);
+        if let Some(edge) = out.edges.get_mut(eid.0 as usize) {
+            edge.provenance = Provenance::DirectEdit {
+                edit_id: edit_id.into(),
+                sources: vec![edge_id.into()],
+                role: crate::provenance::DirectEditRole::Moved,
+            };
+            edge.stable_id = new_e.clone();
+        }
+        if let Some(pair) = map.edges.iter_mut().find(|(o, _)| o == edge_id) {
+            pair.1 = new_e.0.clone();
+        }
+        return Ok(EditResult {
+            model: out,
+            id_map: map,
+        });
+    }
+    // Axial slide: move the supporting plane of a cap along the axis.
+    if let Some(&cap) = incident_faces.iter().find(|f| {
+        model
+            .surface_rec(**f)
+            .map(|s| s.is_planar())
+            .unwrap_or(false)
+    }) {
+        let face_id = model.faces[cap.0 as usize].stable_id.0.clone();
+        return move_face(model, &face_id, frame.z_dir * dz, edit_id);
+    }
+    Err(KernelError::unsupported(
+        "move_edge on this circular edge is not analytic",
+    ))
+}
+
 fn face_is_planar(model: &Model, face: FaceId) -> bool {
+    if let Some(s) = model.surface_rec(face) {
+        if !s.is_planar() {
+            return true; // cylindrical faces stay cylindrical; skip the planar test
+        }
+    }
     let Ok((outer, holes)) = crate::ops::mass::face_loop_points(model, face) else {
         return false;
     };
@@ -431,15 +668,22 @@ pub fn face_frame(model: &Model, face_id: &str) -> Result<Frame, KernelError> {
     })?;
     let mut frame = model
         .surface_frame(fid)
-        .ok_or_else(|| KernelError::unsupported("face is not planar"))?;
-    let (outer, _) = crate::ops::mass::face_loop_points(model, fid)?;
-    if !outer.is_empty() {
-        let mut c = Vec3::ZERO;
-        for p in &outer {
-            c += p.to_vec();
+        .ok_or_else(|| KernelError::unsupported("face has no surface"))?;
+    if let Ok((outer, _)) = crate::ops::mass::face_loop_points(model, fid) {
+        if !outer.is_empty() {
+            let mut c = Vec3::ZERO;
+            for p in &outer {
+                c += p.to_vec();
+            }
+            c = c / (outer.len() as f64);
+            if model
+                .surface_rec(fid)
+                .map(|s| s.is_planar())
+                .unwrap_or(true)
+            {
+                frame.origin = Point3::new(c.x, c.y, c.z);
+            }
         }
-        c = c / (outer.len() as f64);
-        frame.origin = Point3::new(c.x, c.y, c.z);
     }
     Ok(frame)
 }

@@ -19,7 +19,9 @@ pub use curve2::{Arc2, Circle2, Curve2, Domain, Ellipse2, Line2};
 pub use curve3::{place_on_plane, Arc3, Circle3, Curve3, Ellipse3, Line3};
 pub use error::CurveError;
 pub use frame::Frame;
-pub use profile::{CurveProfile, ProfileLoop, ProfileSegment, TessEdge, TessellatedProfile};
+pub use profile::{
+    CircleLoop, CurveProfile, ProfileLoop, ProfileSegment, TessEdge, TessellatedProfile,
+};
 pub use sketch::{PlaneSketch, SpaceSketch};
 pub use tessellate::{tessellate_curve2, tessellate_curve3, Polyline2, Polyline3};
 pub use vec2::{Point2, Vec2};

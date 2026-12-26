@@ -1,8 +1,8 @@
 //! 3D CAD geometry kernel (B-rep), Apache-2.0.
 //!
-//! Phase 1: planar faces and straight edges — extrude, revolve (faceted),
-//! transforms, patterns, simple booleans, planar direct edits, tessellation,
-//! mass properties, and geometry checks.
+//! Phase 2: analytic circles/cylinders/cones/spheres/tori on extrude and
+//! revolve, curved-face tessellation, and analytic direct edits. General
+//! booleans between curved solids, STEP, fillets and NURBS stay later.
 
 pub mod api;
 pub mod exchange;

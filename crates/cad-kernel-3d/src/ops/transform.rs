@@ -26,6 +26,7 @@ pub fn transform_model(model: &Model, mat: Mat4) -> Result<Model, KernelError> {
     if mat.determinant3() < 0.0 {
         reverse_orientation(&mut out);
     }
+    crate::ops::builder::ensure_positive_volume(&mut out)?;
     Ok(out)
 }
 
@@ -34,8 +35,6 @@ fn transform_surface(s: &SurfaceRec, mat: Mat4) -> SurfaceRec {
     let origin = mat.transform_point(f.origin);
     let x = mat.transform_vec(f.x_dir);
     let z = mat.transform_vec(f.z_dir);
-    // Keep the transformed normal (including reflections). Rebuild Y so the
-    // frame stays right-handed around that normal.
     let y = z.cross(x);
     let frame = Frame::from_origin_xy(origin, x, y).unwrap_or(Frame {
         origin,
@@ -43,7 +42,13 @@ fn transform_surface(s: &SurfaceRec, mat: Mat4) -> SurfaceRec {
         y_dir: y,
         z_dir: z,
     });
-    SurfaceRec::from_frame(frame)
+    match s {
+        SurfaceRec::Sphere { center, radius, .. } => {
+            let c = mat.transform_point(Point3::new(center[0], center[1], center[2]));
+            SurfaceRec::sphere(c, *radius, frame)
+        }
+        other => other.with_frame(frame),
+    }
 }
 
 fn transform_curve(c: &CurveRec, mat: Mat4) -> CurveRec {
@@ -57,14 +62,51 @@ fn transform_curve(c: &CurveRec, mat: Mat4) -> CurveRec {
                 direction: [n.x, n.y, n.z],
             }
         }
+        CurveRec::Circle { radius, .. } => {
+            let f = transform_curve_frame(c, mat);
+            CurveRec::circle(f, *radius)
+        }
+        CurveRec::Arc {
+            radius,
+            start_angle,
+            sweep,
+            ..
+        } => {
+            let f = transform_curve_frame(c, mat);
+            CurveRec::arc(f, *radius, *start_angle, *sweep)
+        }
+        CurveRec::Ellipse {
+            x_radius,
+            y_radius,
+            ..
+        } => {
+            let f = transform_curve_frame(c, mat);
+            CurveRec::ellipse(f, *x_radius, *y_radius)
+        }
     }
 }
 
+fn transform_curve_frame(c: &CurveRec, mat: Mat4) -> Frame {
+    let f = c.frame().unwrap_or(Frame::world_xy());
+    let origin = mat.transform_point(f.origin);
+    let x = mat.transform_vec(f.x_dir);
+    let z = mat.transform_vec(f.z_dir);
+    let y = z.cross(x);
+    Frame::from_origin_xy(origin, x, y).unwrap_or(Frame {
+        origin,
+        x_dir: x,
+        y_dir: y,
+        z_dir: z,
+    })
+}
+
 fn reverse_orientation(model: &mut Model) {
-    // Swap next/prev so loops reverse. Do not also flip `reversed`: that would
-    // double-invert the walk. Face planes already have mirrored normals.
+    // Reverse loops: walk the other way and traverse each edge backwards so
+    // both vertex-order tessellation and edge-contribution area (circles)
+    // change sign.
     for c in &mut model.coedges {
         std::mem::swap(&mut c.next, &mut c.prev);
+        c.reversed = !c.reversed;
     }
 }
 

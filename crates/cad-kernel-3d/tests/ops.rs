@@ -4,9 +4,11 @@ mod common;
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use cad_geom_curves::{Point2, Point3, Vec3};
+use cad_geom_curves::{Curve2, Frame, Point2, Point3, Vec3};
+use cad_kernel_3d::geom::{Curve2Dto, CurveProfileDto, FrameDto, ProfileSegmentDto};
 use cad_kernel_3d::math::Mat4;
 use cad_kernel_3d::ops::boolean::boolean_models;
+use cad_kernel_3d::ops::extrude::extrude_from_input;
 use cad_kernel_3d::ops::profile::{PolyLoop, PolyProfile};
 use cad_kernel_3d::{
     circular_pattern, deserialize, extrude, face_frame, geometry_check, linear_pattern,
@@ -38,14 +40,15 @@ fn revolve_rectangle_full_turn() {
     // Exact volume of a rectangular torus: π (R_outer² - R_inner²) * height
     // = π (400 - 100) * 10 = 3000π
     let exact = 3000.0 * PI;
-    assert!(mass.volume > 0.0);
     assert!(
-        (mass.volume - exact).abs() / exact < 0.08,
-        "vol {}",
+        (mass.volume - exact).abs() / exact < 1e-9,
+        "vol {} expected exact {exact}",
         mass.volume
     );
+    // Two cylindrical walls + two annular planar caps.
+    assert_eq!(m.faces.len(), 4);
     assert_eq!(m.revolve_records.len(), 1);
-    assert_eq!(m.revolve_records[0].segment_count, 16);
+    assert_eq!(m.revolve_records[0].segment_count, 0);
     let chk = geometry_check(&m).unwrap();
     assert!(chk.watertight, "open {:?}", chk.open_edges);
 }
@@ -239,4 +242,77 @@ fn geometry_check_machine_readable() {
     assert!(c.open_edges.is_empty());
     assert!((c.volume - 48_000.0).abs() < 1e-3);
     assert_eq!(c.face_count, 6);
+}
+
+fn exact_cylinder() -> cad_kernel_3d::Model {
+    let circle = Curve2::circle(Point2::ORIGIN, 10.0).unwrap();
+    extrude_from_input(&cad_kernel_3d::ops::ExtrudeInput {
+        feature_id: "cyl".into(),
+        profile: None,
+        curve_profile: Some(CurveProfileDto {
+            frame: FrameDto::from_frame(Frame::world_xy()),
+            outer: vec![ProfileSegmentDto {
+                id: "c0".into(),
+                curve: Curve2Dto::from_curve2(&circle),
+                range: None,
+            }],
+            holes: Vec::new(),
+        }),
+        chord_tol_mm: Some(0.1),
+        extent: ExtrudeExtent::Blind {
+            depth: 20.0,
+            offset: 0.0,
+        },
+    })
+    .unwrap()
+}
+
+#[test]
+fn offset_face_changes_cylinder_radius() {
+    let m = exact_cylinder();
+    let side = "f:feat/cyl/side/c0";
+    let r = offset_face(&m, side, 2.0, "off-r").unwrap();
+    let exact = PI * 12.0 * 12.0 * 20.0;
+    assert_valid_solid(&r.model, exact);
+    let new_id = r
+        .id_map
+        .faces
+        .iter()
+        .find(|(o, _)| o == side)
+        .map(|(_, n)| n.clone())
+        .unwrap();
+    assert!(new_id.contains("edit/off-r/offset"));
+    assert!(r.model.find_face(&new_id).is_some());
+}
+
+#[test]
+fn move_face_changes_cylinder_height() {
+    let m = exact_cylinder();
+    let top = "f:feat/cyl/cap/top";
+    let r = move_face(&m, top, Vec3::new(0.0, 0.0, 5.0), "mv-h").unwrap();
+    let exact = PI * 100.0 * 25.0;
+    assert_valid_solid(&r.model, exact);
+}
+
+#[test]
+fn move_edge_changes_cylinder_radius() {
+    let m = exact_cylinder();
+    let edge = m
+        .edges
+        .iter()
+        .find(|e| {
+            e.curve
+                .and_then(|cid| m.curves.get(cid.0 as usize))
+                .map(|c| matches!(c, cad_kernel_3d::geom::CurveRec::Circle { .. }))
+                .unwrap_or(false)
+        })
+        .unwrap()
+        .stable_id
+        .as_str()
+        .to_string();
+    // Radial +X from a circle centred at origin: grow radius by 1.
+    let r = move_edge(&m, &edge, Vec3::new(1.0, 0.0, 0.0), "me-r").unwrap();
+    let exact = PI * 11.0 * 11.0 * 20.0;
+    assert_valid_solid(&r.model, exact);
+    assert!(!r.id_map.edges.is_empty() || !r.id_map.faces.is_empty());
 }

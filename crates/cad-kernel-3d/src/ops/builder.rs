@@ -49,8 +49,12 @@ impl ModelBuilder {
     }
 
     pub fn add_surface(&mut self, frame: Frame) -> crate::topo::SurfaceId {
+        self.add_surface_rec(SurfaceRec::from_frame(frame))
+    }
+
+    pub fn add_surface_rec(&mut self, rec: SurfaceRec) -> crate::topo::SurfaceId {
         let id = crate::topo::SurfaceId(self.model.surfaces.len() as u32);
-        self.model.surfaces.push(SurfaceRec::from_frame(frame));
+        self.model.surfaces.push(rec);
         id
     }
 
@@ -60,14 +64,38 @@ impl ModelBuilder {
         end: VertexId,
         prov: Provenance,
     ) -> Result<(EdgeId, bool), KernelError> {
+        if start == end {
+            return Err(KernelError::degenerate(
+                "closed edge requires an explicit curve",
+            ));
+        }
+        self.add_edge_curve(start, end, None, 0.0, 0.0, prov)
+    }
+
+    /// Add an edge. `curve` `None` stores a line from `start` to `end`. Closed
+    /// circular edges have `start == end` and must pass a circle/ellipse curve.
+    pub fn add_edge_curve(
+        &mut self,
+        start: VertexId,
+        end: VertexId,
+        curve: Option<CurveRec>,
+        t_start: f64,
+        t_end: f64,
+        prov: Provenance,
+    ) -> Result<(EdgeId, bool), KernelError> {
+        let closed = start == end;
+        if closed && curve.as_ref().map(|c| c.is_closed()).unwrap_or(false) == false {
+            return Err(KernelError::degenerate(
+                "closed edge requires a closed curve",
+            ));
+        }
         let a = start.0.min(end.0);
         let b = start.0.max(end.0);
-        if a == b {
-            return Err(KernelError::degenerate("edge with identical vertices"));
-        }
         if let Some(&id) = self.edge_by_verts.get(&(a, b)) {
             let e = &self.model.edges[id.0 as usize];
-            let reversed = e.start != start;
+            // Closed circular edges always start==end; the caller sets coedge
+            // orientation. Open edges reverse when the stored start differs.
+            let reversed = e.start != e.end && e.start != start;
             return Ok((id, reversed));
         }
         let pa = self
@@ -78,21 +106,26 @@ impl ModelBuilder {
             .model
             .vertex_point(end)
             .ok_or_else(|| KernelError::invalid_input("missing end vertex"))?;
-        let curve = CurveRec::line(pa, pb);
-        let cid = curve.map(|c| {
+        let (stored, ts, te) = if let Some(c) = curve {
+            (Some(c), t_start, t_end)
+        } else {
+            let rec = CurveRec::line(pa, pb);
+            let len = pa.distance(pb);
+            (rec, 0.0, len)
+        };
+        let cid = stored.map(|c| {
             let id = crate::topo::CurveId(self.model.curves.len() as u32);
             self.model.curves.push(c);
             id
         });
-        let len = pa.distance(pb);
         let id = EdgeId(self.model.edges.len() as u32);
         let stable_id = prov.edge_id();
         self.model.edges.push(Edge {
             curve: cid,
             start,
             end,
-            t_start: 0.0,
-            t_end: len,
+            t_start: ts,
+            t_end: te,
             tolerance: default_tolerance(),
             provenance: prov,
             stable_id,
@@ -102,7 +135,11 @@ impl ModelBuilder {
     }
 
     pub fn begin_face(&mut self, frame: Frame, prov: Provenance) -> FaceId {
-        let sid = self.add_surface(frame);
+        self.begin_face_surface(SurfaceRec::from_frame(frame), prov)
+    }
+
+    pub fn begin_face_surface(&mut self, surface: SurfaceRec, prov: Provenance) -> FaceId {
+        let sid = self.add_surface_rec(surface);
         let id = FaceId(self.model.faces.len() as u32);
         let stable_id = prov.face_id();
         self.model.faces.push(Face {
@@ -116,14 +153,20 @@ impl ModelBuilder {
         id
     }
 
+    pub fn set_face_reversed(&mut self, face: FaceId, reversed: bool) {
+        if let Some(f) = self.model.faces.get_mut(face.0 as usize) {
+            f.reversed = reversed;
+        }
+    }
+
     pub fn add_loop(
         &mut self,
         face: FaceId,
         kind: LoopKind,
         steps: &[(EdgeId, bool)],
     ) -> Result<LoopId, KernelError> {
-        if steps.len() < 3 {
-            return Err(KernelError::degenerate("loop needs at least 3 edges"));
+        if steps.is_empty() {
+            return Err(KernelError::degenerate("loop needs at least 1 edge"));
         }
         let n = steps.len();
         let base = self.model.coedges.len() as u32;
@@ -233,21 +276,31 @@ impl ModelBuilder {
     }
 }
 
-/// If tet-volume is negative, flip plane normals (and Y) so tessellation,
-/// which force-CCW in the stored frame, produces an outward-oriented mesh.
-fn ensure_positive_volume(model: &mut Model) -> Result<(), KernelError> {
+/// If volume is negative, reverse loops. Planar frames are flipped so
+/// tessellation (CCW in the stored frame) stays outward; analytic faces
+/// use `Face.reversed` for flux and triangle winding.
+pub(crate) fn ensure_positive_volume(model: &mut Model) -> Result<(), KernelError> {
     let vol = crate::ops::mass::mass_properties(model)?.volume;
     if vol >= 0.0 {
         return Ok(());
     }
-    for s in &mut model.surfaces {
-        let mut f = s.frame();
-        f.y_dir = -f.y_dir;
-        f.z_dir = -f.z_dir;
-        *s = SurfaceRec::from_frame(f);
+    for (i, s) in model.surfaces.iter_mut().enumerate() {
+        if s.is_planar() {
+            let mut f = s.frame();
+            f.y_dir = -f.y_dir;
+            f.z_dir = -f.z_dir;
+            *s = SurfaceRec::from_frame(f);
+        } else if let Some(face) = model.faces.iter_mut().find(|f| {
+            f.surface
+                .map(|sid| sid.0 as usize == i)
+                .unwrap_or(false)
+        }) {
+            face.reversed = !face.reversed;
+        }
     }
     for c in &mut model.coedges {
         std::mem::swap(&mut c.next, &mut c.prev);
+        c.reversed = !c.reversed;
     }
     Ok(())
 }

@@ -1,6 +1,7 @@
-//! Solid operations (Phase 1): extrude, revolve, transform, pattern, simple
-//! boolean, planar direct edits.
+//! Solid operations (Phase 2): extrude/revolve with analytic cylinders,
+//! cones, spheres and tori; planar and cylindrical direct edits.
 
+pub mod analytic;
 pub mod boolean;
 pub mod builder;
 pub mod check;
@@ -34,8 +35,8 @@ pub use profile::{PolyLoop, PolyProfile, PolyProfileDto};
 pub use revolve::{revolve, revolve_from_input, RevolveInput};
 pub use transform::{circular_pattern, linear_pattern, mirror_model, transform_model};
 
-/// Phase identifier. Phase 1 implements planar B-rep operations.
-pub const PHASE: u32 = 1;
+/// Phase identifier. Phase 2 implements analytic circles/cylinders.
+pub const PHASE: u32 = 2;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", content = "args", rename_all = "snake_case")]

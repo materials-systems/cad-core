@@ -1,21 +1,48 @@
 //! Geometry layer: curves (shared crate) and surfaces.
 //!
-//! Phase 1: planes and straight edges only. Analytic curved surfaces are
-//! Phase 2; NURBS is Phase 6.
+//! Phase 2: planes plus analytic Cylinder, Cone, Sphere, and Torus. Edges may
+//! be lines, circles, arcs, or ellipses. NURBS is Phase 6.
 
 use serde::{Deserialize, Serialize};
+use std::f64::consts::TAU;
 
 pub use cad_geom_curves::{
-    place_on_plane, tessellate_curve2, tessellate_curve3, Arc2, Circle2, Curve2, Curve3,
+    place_on_plane, tessellate_curve2, tessellate_curve3, Arc2, Circle2, CircleLoop, Curve2, Curve3,
     CurveError, CurveProfile, Domain, Ellipse2, Frame, Line2, Line3, PlaneSketch, Point2, Point3,
     Polyline2, Polyline3, ProfileLoop, ProfileSegment, SpaceSketch, TessEdge, TessellatedProfile,
     Vec2, Vec3,
 };
 
-/// Surface supporting a face. Phase 1: planes only.
+/// Surface supporting a face.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Surface {
-    Plane { frame: Frame },
+    Plane {
+        frame: Frame,
+    },
+    /// `frame.z_dir` is the axis; `frame.origin` lies on the axis; radius is
+    /// millimetres. Parameterisation: `u` radians, `v` millimetres along axis.
+    Cylinder {
+        frame: Frame,
+        radius: f64,
+    },
+    /// Radius at `v = 0` (origin plane); `radius(v) = radius + v * tan(semi_angle)`.
+    Cone {
+        frame: Frame,
+        radius: f64,
+        semi_angle: f64,
+    },
+    Sphere {
+        center: Point3,
+        radius: f64,
+        frame: Frame,
+    },
+    /// `major_radius` is the distance from the axis to the tube centre;
+    /// `minor_radius` is the tube radius.
+    Torus {
+        frame: Frame,
+        major_radius: f64,
+        minor_radius: f64,
+    },
 }
 
 impl Surface {
@@ -25,12 +52,123 @@ impl Surface {
 
     pub fn frame(&self) -> Frame {
         match self {
-            Surface::Plane { frame } => *frame,
+            Surface::Plane { frame }
+            | Surface::Cylinder { frame, .. }
+            | Surface::Cone { frame, .. }
+            | Surface::Sphere { frame, .. }
+            | Surface::Torus { frame, .. } => *frame,
+        }
+    }
+
+    pub fn is_planar(&self) -> bool {
+        matches!(self, Surface::Plane { .. })
+    }
+
+    pub fn eval(&self, u: f64, v: f64) -> Point3 {
+        match *self {
+            Surface::Plane { frame } => frame.to_world(Point2::new(u, v)),
+            Surface::Cylinder { frame, radius } => {
+                frame.origin
+                    + frame.x_dir * (radius * u.cos())
+                    + frame.y_dir * (radius * u.sin())
+                    + frame.z_dir * v
+            }
+            Surface::Cone {
+                frame,
+                radius,
+                semi_angle,
+            } => {
+                let r = radius + v * semi_angle.tan();
+                frame.origin
+                    + frame.x_dir * (r * u.cos())
+                    + frame.y_dir * (r * u.sin())
+                    + frame.z_dir * v
+            }
+            Surface::Sphere {
+                center,
+                radius,
+                frame,
+            } => {
+                // u azimuth, v polar [0, π]: (sin v cos u, sin v sin u, cos v)
+                let sv = v.sin();
+                center
+                    + frame.x_dir * (radius * sv * u.cos())
+                    + frame.y_dir * (radius * sv * u.sin())
+                    + frame.z_dir * (radius * v.cos())
+            }
+            Surface::Torus {
+                frame,
+                major_radius,
+                minor_radius,
+            } => {
+                let rho = major_radius + minor_radius * v.cos();
+                frame.origin
+                    + frame.x_dir * (rho * u.cos())
+                    + frame.y_dir * (rho * u.sin())
+                    + frame.z_dir * (minor_radius * v.sin())
+            }
+        }
+    }
+
+    /// Unit outward-style normal of the parametrisation (not yet flipped by
+    /// face orientation).
+    pub fn normal(&self, u: f64, v: f64) -> Vec3 {
+        match *self {
+            Surface::Plane { frame } => frame.z_dir,
+            Surface::Cylinder { frame, .. } => {
+                (frame.x_dir * u.cos() + frame.y_dir * u.sin())
+                    .normalized()
+                    .unwrap_or(frame.x_dir)
+            }
+            Surface::Cone {
+                frame, semi_angle, ..
+            } => {
+                let c = semi_angle.cos();
+                let s = semi_angle.sin();
+                (frame.x_dir * (c * u.cos()) + frame.y_dir * (c * u.sin()) - frame.z_dir * s)
+                    .normalized()
+                    .unwrap_or(frame.x_dir)
+            }
+            Surface::Sphere {
+                center,
+                radius,
+                frame: _,
+            } => {
+                let p = self.eval(u, v);
+                ((p - center) / radius).normalized().unwrap_or(Vec3::Z)
+            }
+            Surface::Torus {
+                frame,
+                major_radius: _,
+                minor_radius: _,
+            } => (frame.x_dir * (v.cos() * u.cos())
+                + frame.y_dir * (v.cos() * u.sin())
+                + frame.z_dir * v.sin())
+            .normalized()
+            .unwrap_or(frame.x_dir),
         }
     }
 }
 
-/// Serializable plane stored in the model arena.
+fn frame_arrays(frame: Frame) -> ([f64; 3], [f64; 3], [f64; 3], [f64; 3]) {
+    (
+        [frame.origin.x, frame.origin.y, frame.origin.z],
+        [frame.x_dir.x, frame.x_dir.y, frame.x_dir.z],
+        [frame.y_dir.x, frame.y_dir.y, frame.y_dir.z],
+        [frame.z_dir.x, frame.z_dir.y, frame.z_dir.z],
+    )
+}
+
+fn frame_from_arrays(origin: [f64; 3], x_dir: [f64; 3], y_dir: [f64; 3], z_dir: [f64; 3]) -> Frame {
+    Frame {
+        origin: Point3::new(origin[0], origin[1], origin[2]),
+        x_dir: Vec3::new(x_dir[0], x_dir[1], x_dir[2]),
+        y_dir: Vec3::new(y_dir[0], y_dir[1], y_dir[2]),
+        z_dir: Vec3::new(z_dir[0], z_dir[1], z_dir[2]),
+    }
+}
+
+/// Serializable surface stored in the model arena.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SurfaceRec {
@@ -40,15 +178,94 @@ pub enum SurfaceRec {
         y_dir: [f64; 3],
         z_dir: [f64; 3],
     },
+    Cylinder {
+        origin: [f64; 3],
+        x_dir: [f64; 3],
+        y_dir: [f64; 3],
+        z_dir: [f64; 3],
+        radius: f64,
+    },
+    Cone {
+        origin: [f64; 3],
+        x_dir: [f64; 3],
+        y_dir: [f64; 3],
+        z_dir: [f64; 3],
+        radius: f64,
+        semi_angle: f64,
+    },
+    Sphere {
+        center: [f64; 3],
+        radius: f64,
+        origin: [f64; 3],
+        x_dir: [f64; 3],
+        y_dir: [f64; 3],
+        z_dir: [f64; 3],
+    },
+    Torus {
+        origin: [f64; 3],
+        x_dir: [f64; 3],
+        y_dir: [f64; 3],
+        z_dir: [f64; 3],
+        major_radius: f64,
+        minor_radius: f64,
+    },
 }
 
 impl SurfaceRec {
     pub fn from_frame(frame: Frame) -> Self {
+        let (origin, x_dir, y_dir, z_dir) = frame_arrays(frame);
         Self::Plane {
-            origin: [frame.origin.x, frame.origin.y, frame.origin.z],
-            x_dir: [frame.x_dir.x, frame.x_dir.y, frame.x_dir.z],
-            y_dir: [frame.y_dir.x, frame.y_dir.y, frame.y_dir.z],
-            z_dir: [frame.z_dir.x, frame.z_dir.y, frame.z_dir.z],
+            origin,
+            x_dir,
+            y_dir,
+            z_dir,
+        }
+    }
+
+    pub fn cylinder(frame: Frame, radius: f64) -> Self {
+        let (origin, x_dir, y_dir, z_dir) = frame_arrays(frame);
+        Self::Cylinder {
+            origin,
+            x_dir,
+            y_dir,
+            z_dir,
+            radius,
+        }
+    }
+
+    pub fn cone(frame: Frame, radius: f64, semi_angle: f64) -> Self {
+        let (origin, x_dir, y_dir, z_dir) = frame_arrays(frame);
+        Self::Cone {
+            origin,
+            x_dir,
+            y_dir,
+            z_dir,
+            radius,
+            semi_angle,
+        }
+    }
+
+    pub fn sphere(center: Point3, radius: f64, frame: Frame) -> Self {
+        let (origin, x_dir, y_dir, z_dir) = frame_arrays(frame);
+        Self::Sphere {
+            center: [center.x, center.y, center.z],
+            radius,
+            origin,
+            x_dir,
+            y_dir,
+            z_dir,
+        }
+    }
+
+    pub fn torus(frame: Frame, major_radius: f64, minor_radius: f64) -> Self {
+        let (origin, x_dir, y_dir, z_dir) = frame_arrays(frame);
+        Self::Torus {
+            origin,
+            x_dir,
+            y_dir,
+            z_dir,
+            major_radius,
+            minor_radius,
         }
     }
 
@@ -59,23 +276,105 @@ impl SurfaceRec {
                 x_dir,
                 y_dir,
                 z_dir,
-            } => Frame {
-                origin: Point3::new(origin[0], origin[1], origin[2]),
-                x_dir: Vec3::new(x_dir[0], x_dir[1], x_dir[2]),
-                y_dir: Vec3::new(y_dir[0], y_dir[1], y_dir[2]),
-                z_dir: Vec3::new(z_dir[0], z_dir[1], z_dir[2]),
+            }
+            | SurfaceRec::Cylinder {
+                origin,
+                x_dir,
+                y_dir,
+                z_dir,
+                ..
+            }
+            | SurfaceRec::Cone {
+                origin,
+                x_dir,
+                y_dir,
+                z_dir,
+                ..
+            }
+            | SurfaceRec::Sphere {
+                origin,
+                x_dir,
+                y_dir,
+                z_dir,
+                ..
+            }
+            | SurfaceRec::Torus {
+                origin,
+                x_dir,
+                y_dir,
+                z_dir,
+                ..
+            } => frame_from_arrays(*origin, *x_dir, *y_dir, *z_dir),
+        }
+    }
+
+    pub fn is_planar(&self) -> bool {
+        matches!(self, SurfaceRec::Plane { .. })
+    }
+
+    pub fn as_surface(&self) -> Surface {
+        match self {
+            SurfaceRec::Plane { .. } => Surface::Plane {
+                frame: self.frame(),
+            },
+            SurfaceRec::Cylinder { radius, .. } => Surface::Cylinder {
+                frame: self.frame(),
+                radius: *radius,
+            },
+            SurfaceRec::Cone {
+                radius,
+                semi_angle,
+                ..
+            } => Surface::Cone {
+                frame: self.frame(),
+                radius: *radius,
+                semi_angle: *semi_angle,
+            },
+            SurfaceRec::Sphere {
+                center, radius, ..
+            } => Surface::Sphere {
+                center: Point3::new(center[0], center[1], center[2]),
+                radius: *radius,
+                frame: self.frame(),
+            },
+            SurfaceRec::Torus {
+                major_radius,
+                minor_radius,
+                ..
+            } => Surface::Torus {
+                frame: self.frame(),
+                major_radius: *major_radius,
+                minor_radius: *minor_radius,
             },
         }
     }
 
-    pub fn as_surface(&self) -> Surface {
-        Surface::Plane {
-            frame: self.frame(),
+    pub fn with_frame(&self, frame: Frame) -> Self {
+        match self {
+            SurfaceRec::Plane { .. } => Self::from_frame(frame),
+            SurfaceRec::Cylinder { radius, .. } => Self::cylinder(frame, *radius),
+            SurfaceRec::Cone {
+                radius,
+                semi_angle,
+                ..
+            } => Self::cone(frame, *radius, *semi_angle),
+            SurfaceRec::Sphere {
+                center, radius, ..
+            } => Self::sphere(
+                Point3::new(center[0], center[1], center[2]),
+                *radius,
+                frame,
+            ),
+            SurfaceRec::Torus {
+                major_radius,
+                minor_radius,
+                ..
+            } => Self::torus(frame, *major_radius, *minor_radius),
         }
     }
 }
 
-/// Serializable curve stored in the model arena. Phase 1: lines only.
+/// Serializable curve stored in the model arena.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CurveRec {
@@ -83,6 +382,48 @@ pub enum CurveRec {
         origin: [f64; 3],
         direction: [f64; 3],
     },
+    Circle {
+        origin: [f64; 3],
+        x_dir: [f64; 3],
+        y_dir: [f64; 3],
+        z_dir: [f64; 3],
+        radius: f64,
+    },
+    Arc {
+        origin: [f64; 3],
+        x_dir: [f64; 3],
+        y_dir: [f64; 3],
+        z_dir: [f64; 3],
+        radius: f64,
+        start_angle: f64,
+        sweep: f64,
+    },
+    Ellipse {
+        origin: [f64; 3],
+        x_dir: [f64; 3],
+        y_dir: [f64; 3],
+        z_dir: [f64; 3],
+        x_radius: f64,
+        y_radius: f64,
+    },
+}
+
+/// Number of chords to sample a circular sweep within chord and angle tolerances.
+pub fn curve_steps(radius: f64, sweep: f64, chord_tol: f64, angle_tol: f64) -> usize {
+    let sweep = sweep.abs().max(1e-15);
+    let from_ang = (sweep / angle_tol.max(1e-15)).ceil() as usize;
+    let from_chord = if radius > chord_tol && radius > 0.0 {
+        let x = (1.0 - chord_tol / radius).clamp(-1.0, 1.0);
+        let dth = 2.0 * x.acos();
+        if dth > 1e-15 {
+            (sweep / dth).ceil() as usize
+        } else {
+            64
+        }
+    } else {
+        8
+    };
+    from_ang.max(from_chord).max(3)
 }
 
 impl CurveRec {
@@ -93,6 +434,162 @@ impl CurveRec {
             origin: [a.x, a.y, a.z],
             direction: [n.x, n.y, n.z],
         })
+    }
+
+    pub fn circle(frame: Frame, radius: f64) -> Self {
+        let (origin, x_dir, y_dir, z_dir) = frame_arrays(frame);
+        Self::Circle {
+            origin,
+            x_dir,
+            y_dir,
+            z_dir,
+            radius,
+        }
+    }
+
+    pub fn arc(frame: Frame, radius: f64, start_angle: f64, sweep: f64) -> Self {
+        let (origin, x_dir, y_dir, z_dir) = frame_arrays(frame);
+        Self::Arc {
+            origin,
+            x_dir,
+            y_dir,
+            z_dir,
+            radius,
+            start_angle,
+            sweep,
+        }
+    }
+
+    pub fn ellipse(frame: Frame, x_radius: f64, y_radius: f64) -> Self {
+        let (origin, x_dir, y_dir, z_dir) = frame_arrays(frame);
+        Self::Ellipse {
+            origin,
+            x_dir,
+            y_dir,
+            z_dir,
+            x_radius,
+            y_radius,
+        }
+    }
+
+    pub fn frame(&self) -> Option<Frame> {
+        match self {
+            CurveRec::Line { .. } => None,
+            CurveRec::Circle {
+                origin,
+                x_dir,
+                y_dir,
+                z_dir,
+                ..
+            }
+            | CurveRec::Arc {
+                origin,
+                x_dir,
+                y_dir,
+                z_dir,
+                ..
+            }
+            | CurveRec::Ellipse {
+                origin,
+                x_dir,
+                y_dir,
+                z_dir,
+                ..
+            } => Some(frame_from_arrays(*origin, *x_dir, *y_dir, *z_dir)),
+        }
+    }
+
+    pub fn is_closed(&self) -> bool {
+        match self {
+            CurveRec::Circle { .. } | CurveRec::Ellipse { .. } => true,
+            CurveRec::Arc { sweep, .. } => sweep.abs() >= TAU - 1e-12,
+            CurveRec::Line { .. } => false,
+        }
+    }
+
+    pub fn eval(&self, t: f64) -> Point3 {
+        match self {
+            CurveRec::Line { origin, direction } => {
+                let o = Point3::new(origin[0], origin[1], origin[2]);
+                let d = Vec3::new(direction[0], direction[1], direction[2]);
+                o + d * t
+            }
+            CurveRec::Circle { radius, .. } => {
+                let f = self.frame().unwrap();
+                f.origin + f.x_dir * (radius * t.cos()) + f.y_dir * (radius * t.sin())
+            }
+            CurveRec::Arc { radius, .. } => {
+                let f = self.frame().unwrap();
+                f.origin + f.x_dir * (radius * t.cos()) + f.y_dir * (radius * t.sin())
+            }
+            CurveRec::Ellipse {
+                x_radius,
+                y_radius,
+                ..
+            } => {
+                let f = self.frame().unwrap();
+                f.origin + f.x_dir * (x_radius * t.cos()) + f.y_dir * (y_radius * t.sin())
+            }
+        }
+    }
+
+    pub fn radius(&self) -> Option<f64> {
+        match self {
+            CurveRec::Circle { radius, .. } | CurveRec::Arc { radius, .. } => Some(*radius),
+            _ => None,
+        }
+    }
+
+    /// Axis-aligned bounding box of the curve on `[t0, t1]`.
+    pub fn bbox(&self, t0: f64, t1: f64) -> (Point3, Point3) {
+        match self {
+            CurveRec::Line { .. } => {
+                let a = self.eval(t0);
+                let b = self.eval(t1);
+                (
+                    Point3::new(a.x.min(b.x), a.y.min(b.y), a.z.min(b.z)),
+                    Point3::new(a.x.max(b.x), a.y.max(b.y), a.z.max(b.z)),
+                )
+            }
+            CurveRec::Circle { radius, .. } | CurveRec::Arc { radius, .. } => {
+                let f = self.frame().unwrap();
+                let r = *radius;
+                // Conservative AABB of the supporting circle, then (for arcs)
+                // still correct as a bound.
+                let amp = |a: f64, b: f64| r * (a * a + b * b).sqrt();
+                let min = Point3::new(
+                    f.origin.x - amp(f.x_dir.x, f.y_dir.x),
+                    f.origin.y - amp(f.x_dir.y, f.y_dir.y),
+                    f.origin.z - amp(f.x_dir.z, f.y_dir.z),
+                );
+                let max = Point3::new(
+                    f.origin.x + amp(f.x_dir.x, f.y_dir.x),
+                    f.origin.y + amp(f.x_dir.y, f.y_dir.y),
+                    f.origin.z + amp(f.x_dir.z, f.y_dir.z),
+                );
+                let _ = (t0, t1);
+                (min, max)
+            }
+            CurveRec::Ellipse {
+                x_radius,
+                y_radius,
+                ..
+            } => {
+                let f = self.frame().unwrap();
+                let amp = |a: f64, b: f64| (x_radius.abs() * a.abs() + y_radius.abs() * b.abs());
+                let min = Point3::new(
+                    f.origin.x - amp(f.x_dir.x, f.y_dir.x),
+                    f.origin.y - amp(f.x_dir.y, f.y_dir.y),
+                    f.origin.z - amp(f.x_dir.z, f.y_dir.z),
+                );
+                let max = Point3::new(
+                    f.origin.x + amp(f.x_dir.x, f.y_dir.x),
+                    f.origin.y + amp(f.x_dir.y, f.y_dir.y),
+                    f.origin.z + amp(f.x_dir.z, f.y_dir.z),
+                );
+                (min, max)
+            }
+        }
     }
 }
 

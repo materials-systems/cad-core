@@ -1,6 +1,6 @@
 # cad-kernel-3d WASM
 
-3D CAD kernel (Phase 1: planar solids) compiled to WebAssembly from
+3D CAD kernel (Phase 2: analytic circles/cylinders) compiled to WebAssembly from
 `crates/cad-kernel-3d`. Apache-2.0.
 
 This is the committed `wasm-pack --target web` output of `pnpm build:wasm3d`.
@@ -15,7 +15,7 @@ import init, {
   kernel3d_eval,
 } from "./cad_kernel_3d.js";
 await init();
-kernel3d_version();        // { api: 1, crate: "0.1.0" }
+kernel3d_version();        // { api: 2, crate: "0.1.0" }
 kernel3d_capabilities();   // ["extrude", "revolve", …]
 kernel3d_eval({ op: "extrude", args: { /* ExtrudeInput */ } });
 ```

@@ -47,8 +47,9 @@ take `chord_tol` in millimetres. The stored curve remains the source of
 truth; the polyline is derived.
 
 Default display/export chord and angle options live on
-`mesh::TessellateOptions` (recorded on the mesh request; Phase 1 planar
-faces do not subdivide further):
+`mesh::TessellateOptions` (recorded on the mesh request). Phase 2 curved
+faces and circular edges are sampled to these tolerances; planar faces
+do not subdivide further:
 
 - `chord_tol_mm = 0.1`
 - `angle_tol_rad = 0.1`

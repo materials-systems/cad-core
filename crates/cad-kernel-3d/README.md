@@ -2,12 +2,10 @@
 
 3D CAD geometry kernel for cad-core (Apache-2.0), compiled to WASM.
 
-Phase 1: planar faces and straight edges — extrude (with holes, midplane,
-two-direction), faceted revolve, curve-profile tessellation with recorded
-chord tolerance, rigid transform / mirror / patterns, simple booleans
-(disjoint, AABB boxes, same-direction prisms), planar `offset_face` /
-`move_face` / `move_edge`, tessellation with provenance, mass properties,
-and a geometry-check report.
+Phase 2: exact circles, arcs, cylinders, cones, spheres and tori on extrude
+and revolve; curved-face tessellation with chord/angle tolerance; analytic
+`offset_face` / `move_face` / `move_edge` on cylindrical faces. Planar Phase 1
+operations remain. General curved booleans, STEP, fillets and NURBS stay later.
 
 See `TOLERANCES.md` and `DECISIONS.md`.
 

@@ -1,7 +1,7 @@
 /* @ts-self-types="./cad_kernel_3d.d.ts" */
 
 /**
- * List of supported Phase 1 operation names.
+ * List of supported Phase 2 operation names.
  * @returns {any}
  */
 export function kernel3d_capabilities() {
@@ -13,7 +13,7 @@ export function kernel3d_capabilities() {
 }
 
 /**
- * Evaluate a tagged Phase 1 request `{ op, args }`.
+ * Evaluate a tagged Phase 2 request `{ op, args }`.
  * @param {any} input
  * @returns {any}
  */

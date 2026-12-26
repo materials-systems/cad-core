@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::api::KernelError;
-use crate::ops::mass::face_triangles;
+use crate::ops::mass::{face_triangles_opts, sample_edge};
 use crate::provenance::EntityId;
 use crate::topo::Model;
 
@@ -45,14 +45,17 @@ impl Default for TessellateOptions {
     }
 }
 
-/// Tessellate a planar B-rep. Face groups and edge polylines carry stable ids.
-/// `chord_tol_mm` / `angle_tol_rad` are recorded for Phase 2 curved faces;
-/// Phase 1 faces are already planar so they do not subdivide further.
+/// Tessellate a B-rep. Curved faces are sampled to the chord/angle tolerances.
+/// Face groups and edge polylines carry stable provenance ids.
 pub fn tessellate(model: &Model, opts: TessellateOptions) -> Result<MeshBuffers, KernelError> {
     let mut mesh = MeshBuffers::default();
-    let _ = (opts.chord_tol_mm, opts.angle_tol_rad);
     for (fi, face) in model.faces.iter().enumerate() {
-        let tris = face_triangles(model, crate::topo::FaceId(fi as u32))?;
+        let tris = face_triangles_opts(
+            model,
+            crate::topo::FaceId(fi as u32),
+            opts.chord_tol_mm,
+            opts.angle_tol_rad,
+        )?;
         let tri_start = (mesh.indices.len() / 3) as u32;
         for [a, b, c] in &tris {
             let ia = (mesh.positions.len() / 3) as u32;
@@ -68,15 +71,17 @@ pub fn tessellate(model: &Model, opts: TessellateOptions) -> Result<MeshBuffers,
         });
     }
     for edge in &model.edges {
-        let a = model
-            .vertex_point(edge.start)
-            .ok_or_else(|| KernelError::invalid_input("missing edge start"))?;
-        let b = model
-            .vertex_point(edge.end)
-            .ok_or_else(|| KernelError::invalid_input("missing edge end"))?;
+        let samples = sample_edge(
+            model,
+            edge,
+            false,
+            opts.chord_tol_mm,
+            opts.angle_tol_rad,
+        )?;
         let mut positions = Vec::new();
-        push_pt(&mut positions, a);
-        push_pt(&mut positions, b);
+        for p in samples {
+            push_pt(&mut positions, p);
+        }
         mesh.edge_polylines.push(EdgePolyline {
             positions,
             edge_id: edge.stable_id.clone(),

@@ -142,7 +142,9 @@ describe("occt region extrude", () => {
     withinPct(kernel.getVolume(shape), expected, 0.1);
   });
 
-  it("plate + linear 20×10 cut array: same volume, one boolean, < 30s", async () => {
+  it(
+    "plate + linear 20×10 cut array: same volume, one boolean, < 30s",
+    async () => {
     const plateRegions = regionsOf([rect("panel", 0, 0, 400, 300)]);
     const plate = await extrudeRegionsOnKernel(kernel, {
       regions: plateRegions,
@@ -176,7 +178,9 @@ describe("occt region extrude", () => {
     expect(elapsedMs).toBeLessThan(30_000);
     const expected = 400 * 300 * 16 - 200 * Math.PI * 4 * 4 * 16;
     withinPct(kernel.getVolume(cut.shape), expected, 0.1);
-  });
+    },
+    30_000,
+  );
 
   it("circular array of 8 holes", async () => {
     const plate = await extrudeRegionsOnKernel(kernel, {
