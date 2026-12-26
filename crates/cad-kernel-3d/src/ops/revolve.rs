@@ -37,14 +37,36 @@ pub fn revolve_from_input(input: &RevolveInput) -> Result<Model, KernelError> {
         return Err(KernelError::invalid_input("feature_id is required"));
     }
     let (poly, stored) = resolve_revolve_profile(input)?;
-    let mut model = revolve(
-        poly,
-        Point2::new(input.axis_origin[0], input.axis_origin[1]),
-        Vec2::new(input.axis_direction[0], input.axis_direction[1]),
+    let axis_o = Point2::new(input.axis_origin[0], input.axis_origin[1]);
+    let axis_d = Vec2::new(input.axis_direction[0], input.axis_direction[1]);
+    let curve = stored.as_ref().map(|s| {
+        s.profile
+            .to_profile()
+            .unwrap_or_else(|_| cad_geom_curves::CurveProfile {
+                frame: poly.frame,
+                outer: cad_geom_curves::ProfileLoop { segments: vec![] },
+                holes: vec![],
+            })
+    });
+    let mut model = if let Some(m) = crate::ops::analytic::try_revolve_analytic(
+        &poly,
+        curve.as_ref(),
+        axis_o,
+        axis_d,
         input.angle,
-        input.segment_count,
         &input.feature_id,
-    )?;
+    )? {
+        m
+    } else {
+        revolve(
+            poly,
+            axis_o,
+            axis_d,
+            input.angle,
+            input.segment_count,
+            &input.feature_id,
+        )?
+    };
     if let Some(s) = stored {
         model.curve_profiles.push(s);
     }
@@ -83,6 +105,16 @@ pub fn revolve(
     feature_id: &str,
 ) -> Result<Model, KernelError> {
     let profile = profile.normalize()?;
+    if let Some(m) = crate::ops::analytic::try_revolve_analytic(
+        &profile,
+        None,
+        axis_origin,
+        axis_direction,
+        angle,
+        feature_id,
+    )? {
+        return Ok(m);
+    }
     if segment_count < 3 {
         return Err(KernelError::invalid_input(
             "revolve segment_count must be at least 3",

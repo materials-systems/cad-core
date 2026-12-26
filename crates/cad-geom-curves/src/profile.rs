@@ -33,6 +33,92 @@ pub struct CurveProfile {
     pub holes: Vec<ProfileLoop>,
 }
 
+/// A closed circular loop (editor `CircleLoop`): one exact circle, not a polygon.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CircleLoop {
+    pub center: Point2,
+    pub radius: f64,
+    pub id: String,
+}
+
+impl CircleLoop {
+    pub fn new(center: Point2, radius: f64, id: impl Into<String>) -> Result<Self, CurveError> {
+        let _ = crate::curve2::Circle2::new(center, radius)?;
+        Ok(Self {
+            center,
+            radius,
+            id: id.into(),
+        })
+    }
+
+    pub fn to_profile_loop(&self) -> Result<ProfileLoop, CurveError> {
+        Ok(ProfileLoop {
+            segments: vec![ProfileSegment {
+                id: self.id.clone(),
+                curve: Curve2::circle(self.center, self.radius)?,
+                range: None,
+            }],
+        })
+    }
+
+    pub fn to_curve_profile(&self, frame: Frame) -> Result<CurveProfile, CurveError> {
+        Ok(CurveProfile {
+            frame,
+            outer: self.to_profile_loop()?,
+            holes: Vec::new(),
+        })
+    }
+}
+
+impl ProfileLoop {
+    pub fn from_circle(loop_: &CircleLoop) -> Result<Self, CurveError> {
+        loop_.to_profile_loop()
+    }
+
+    /// Closed loop from line/arc/bulge segments. `bulge == 0` is a straight
+    /// chord; non-zero bulge is an exact circular arc (AutoCAD convention).
+    pub fn from_bulge_polyline(
+        vertices: &[(Point2, f64)],
+        closed: bool,
+        id_prefix: &str,
+    ) -> Result<Self, CurveError> {
+        if !closed {
+            return Err(CurveError::Degenerate(
+                "profile loop from bulge polyline must be closed",
+            ));
+        }
+        if vertices.len() < 2 {
+            return Err(CurveError::Degenerate(
+                "bulge polyline needs at least 2 vertices",
+            ));
+        }
+        let n = vertices.len();
+        let mut segments = Vec::with_capacity(n);
+        for i in 0..n {
+            let (a, bulge) = vertices[i];
+            let (b, _) = vertices[(i + 1) % n];
+            let id = format!("{id_prefix}e{i}");
+            if bulge.abs() <= 1e-15 {
+                let curve = Curve2::line_from_points(a, b)?;
+                let len = a.distance(b);
+                segments.push(ProfileSegment {
+                    id,
+                    curve,
+                    range: Some((0.0, len)),
+                });
+            } else {
+                let arc = crate::curve2::Arc2::from_bulge(a, b, bulge)?;
+                segments.push(ProfileSegment {
+                    id,
+                    curve: Curve2::Arc(arc),
+                    range: None,
+                });
+            }
+        }
+        Ok(ProfileLoop { segments })
+    }
+}
+
 /// One straight edge produced by tessellating a [`ProfileSegment`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct TessEdge {
@@ -187,6 +273,40 @@ mod tests {
         assert_eq!(tess.outer.len(), 4);
         assert_eq!(tess.chord_tol_mm, 0.1);
         assert_eq!(tess.outer[0].source_id, "e0");
+    }
+
+    #[test]
+    fn circle_loop_is_one_closed_segment() {
+        let cl = CircleLoop::new(Point2::new(3.0, 4.0), 5.0, "c0").unwrap();
+        let loop_ = cl.to_profile_loop().unwrap();
+        assert_eq!(loop_.segments.len(), 1);
+        assert!(matches!(loop_.segments[0].curve, Curve2::Circle(_)));
+        assert_eq!(loop_.segments[0].id, "c0");
+    }
+
+    #[test]
+    fn bulge_polyline_slot_has_two_arcs() {
+        // Stadium: two lines and two semicircles (bulge = 1).
+        let verts = [
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(10.0, 0.0), 1.0),
+            (Point2::new(10.0, 4.0), 0.0),
+            (Point2::new(0.0, 4.0), 1.0),
+        ];
+        let loop_ = ProfileLoop::from_bulge_polyline(&verts, true, "").unwrap();
+        assert_eq!(loop_.segments.len(), 4);
+        assert!(matches!(loop_.segments[0].curve, Curve2::Line(_)));
+        assert!(matches!(loop_.segments[1].curve, Curve2::Arc(_)));
+        assert!(matches!(loop_.segments[2].curve, Curve2::Line(_)));
+        assert!(matches!(loop_.segments[3].curve, Curve2::Arc(_)));
+        let tess = CurveProfile {
+            frame: Frame::world_xy(),
+            outer: loop_,
+            holes: Vec::new(),
+        }
+        .tessellate(0.05)
+        .unwrap();
+        assert!(tess.outer.len() >= 4);
     }
 
     #[test]

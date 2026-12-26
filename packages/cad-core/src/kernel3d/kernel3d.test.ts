@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Phase 1 3D kernel WASM: version, capabilities, and eval(extrude).
+ * Phase 2 3D kernel WASM: version, capabilities, and eval(extrude).
  * The editor still uses OCCT as the default 3D backend; this module is
  * not wired into modelling commands.
  *
@@ -35,14 +35,14 @@ function asRecord(value: unknown): Record<string, unknown> {
   throw new Error(`expected object, got ${typeof value}`);
 }
 
-describe("cad-kernel-3d WASM (Phase 1)", () => {
-  it("reports api version 1", () => {
+describe("cad-kernel-3d WASM (Phase 2)", () => {
+  it("reports api version 2", () => {
     const v = asRecord(kernel3d_version());
-    expect(v.api).toBe(1);
+    expect(v.api).toBe(2);
     expect(v.crate).toBe("0.1.0");
   });
 
-  it("lists Phase 1 operations and omits Phase 2+", () => {
+  it("lists Phase 2 operations and omits fillets/STEP", () => {
     const caps = kernel3d_capabilities() as string[];
     for (const op of [
       "extrude",

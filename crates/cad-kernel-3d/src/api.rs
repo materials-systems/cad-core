@@ -1,14 +1,14 @@
 //! Versioned kernel API: requests/results and error types.
 //!
-//! Phase 1 adds solid operations to the capability list. Existing Phase 0
-//! calls (`version`, `capabilities`) keep their meaning; the list is additive.
+//! Phase 2 adds analytic circles/cylinders. Existing Phase 0/1 calls
+//! (`version`, `capabilities`) keep their meaning; the list is additive.
 
 use serde::{Deserialize, Serialize};
 
-/// Kernel API version. `1` is Phase 1 (planar B-rep operations). Existing
+/// Kernel API version. `2` is Phase 2 (analytic circles/cylinders). Existing
 /// calls keep their meaning once a version is released; new calls are added
 /// additively.
-pub const API_VERSION: u32 = 1;
+pub const API_VERSION: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KernelVersion {
@@ -108,7 +108,7 @@ pub fn version() -> KernelVersion {
     }
 }
 
-/// Operations this build supports. Phase 1: planar B-rep modelling.
+/// Operations this build supports. Phase 2: planar + analytic cylinders.
 pub fn capabilities() -> Vec<String> {
     [
         "extrude",
@@ -137,14 +137,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn version_is_phase_1() {
+    fn version_is_phase_2() {
         let v = version();
-        assert_eq!(v.api, 1);
+        assert_eq!(v.api, 2);
         assert_eq!(v.crate_version, "0.1.0");
     }
 
     #[test]
-    fn capabilities_list_phase_1_ops() {
+    fn capabilities_list_phase_2_ops() {
         let caps = capabilities();
         assert!(caps.contains(&"extrude".to_string()));
         assert!(caps.contains(&"revolve".to_string()));

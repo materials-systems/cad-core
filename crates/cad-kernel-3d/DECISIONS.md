@@ -168,12 +168,37 @@ indexed-arena B-rep (surfaces, curves, and curve_profiles are `#[serde(default)]
 so Phase 0 empty documents still load). Unknown `format` or other `version`
 is `InvalidInput`. STEP is Phase 4.
 
+## Phase 2 additions
+
+- **API_VERSION = 2.** Phase 0/1 calls keep their meaning. Capabilities list is
+  unchanged (ops are the same names; they now accept analytic geometry).
+- **Exact circles and cylinders.** Extruding a `CircleLoop` / circle or arc
+  curve-profile produces one cylindrical face (not faceted planes). Circular
+  edges are closed (`start == end`) with a `CurveRec::Circle` / `Arc`.
+- **Analytic revolve.** Lines parallel to the axis → cylinder, perpendicular →
+  plane, angled → cone; arcs centred on the axis → sphere, off-axis → torus.
+  Faceted revolve remains the fallback when a generator is not analytic
+  (ellipses). `revolve_records.segment_count = 0` means exact.
+- **Mass.** Divergence-theorem flux: planar loops include circular-segment
+  area; cylinders integrate `p·n` in UV; full sphere/torus use closed formulas.
+  Cylinder volume is `π r² h`, not a polygonal approximation.
+- **Tessellation.** `TessellateOptions` chord/angle apply to curved faces and
+  circular edges. Face groups and edge polylines keep provenance ids.
+- **Direct edits.** `offset_face` / `move_face` on a cylinder change radius;
+  `move_face` on a planar cap of a cylinder changes height; `move_edge` on a
+  circular edge does the same radially or axially. Results stay analytic and
+  return an id map. General booleans between curved solids stay Phase 3.
+- **Still no truck / OCCT Rust / Plasticity.** Still no Cargo dep on
+  `cad-kernel`. Editor backend remains OCCT.
+- **Fixtures.** `box-through-hole-d10` = 60×40×20 minus Ø10 through-hole
+  (`48000 − 500π` mm³, 7 faces). Solid cylinder = 3 faces (OCCT match).
+
 ## WASM output
 
 - Script: `pnpm build:wasm3d`
 - Folder: `packages/cad-core/src/kernel3d/pkg/` (committed, like 2D)
-- Phase 1 WASM is about 1.0 MiB (`cad_kernel_3d_bg.wasm`; i_overlay for 2D
-  booleans, no rayon). Phase 0 was about 30 KiB.
+- Phase 2 WASM stays in the same folder; size is still about 1 MiB
+  (`cad_kernel_3d_bg.wasm`; i_overlay, no rayon). Phase 0 was about 30 KiB.
 - Do **not** write into `packages/cad-core/src/kernel/pkg/`
 - Do **not** publish an npm package for the 3D WASM in this phase
 - Do **not** bump `@materialssystems/cad-core` or `@materialssystems/cad-kernel`
@@ -181,10 +206,10 @@ is `InvalidInput`. STEP is Phase 4.
 
 ## API compatibility
 
-`API_VERSION = 1`. `kernel3d_capabilities()` lists Phase 1 operations.
+`API_VERSION = 2`. `kernel3d_capabilities()` lists the same operation names
+as Phase 1; extrude/revolve/edits now keep analytic circles and cylinders.
 Once a version is released, existing calls keep their meaning; new
-operations are added to the capability list. Phase 0's empty list is
-superseded additively.
+operations are added to the capability list.
 
 ## Layering
 

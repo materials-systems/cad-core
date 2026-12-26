@@ -148,6 +148,40 @@ impl Arc2 {
     pub fn deriv2(&self, t: f64) -> Vec2 {
         Vec2::new(-self.radius * t.cos(), -self.radius * t.sin())
     }
+
+    /// AutoCAD-style bulge arc: `bulge = tan(sweep / 4)`. Positive bulge is CCW
+    /// from `start` to `end`. Zero bulge is a line, not an arc.
+    pub fn from_bulge(start: Point2, end: Point2, bulge: f64) -> Result<Self, CurveError> {
+        if !start.is_finite() || !end.is_finite() || !bulge.is_finite() {
+            return Err(CurveError::NonFinite("bulge arc"));
+        }
+        if bulge == 0.0 {
+            return Err(CurveError::Degenerate("zero bulge is a line, not an arc"));
+        }
+        let chord = end - start;
+        let chord_len = chord.length();
+        if chord_len == 0.0 {
+            return Err(CurveError::Degenerate("bulge chord is zero length"));
+        }
+        let sweep = 4.0 * bulge.atan();
+        if sweep.abs() > TAU {
+            return Err(CurveError::InvalidParameter(
+                "arc sweep must be at most one full turn",
+            ));
+        }
+        let half = sweep * 0.5;
+        let sin_half = half.sin();
+        if sin_half.abs() < 1e-16 {
+            return Err(CurveError::Degenerate("bulge arc is nearly a line"));
+        }
+        let radius = (chord_len / (2.0 * sin_half)).abs();
+        let mid = start.midpoint(end);
+        let n = Vec2::new(-chord.y, chord.x).normalized()?;
+        let dist = radius * half.cos();
+        let center = mid + n * dist;
+        let start_angle = (start.y - center.y).atan2(start.x - center.x);
+        Self::new(center, radius, start_angle, sweep)
+    }
 }
 
 /// Axis-aligned in a local frame rotated by `rotation` radians from plane +X.
@@ -300,6 +334,31 @@ impl Curve2 {
         matches!(self, Curve2::Circle(_) | Curve2::Ellipse(_))
             || matches!(self, Curve2::Arc(a) if a.sweep.abs() == TAU)
     }
+
+    /// Parameter interval used for a profile segment. `range` overrides the
+    /// natural domain; unbounded lines require an explicit range.
+    pub fn param_range(&self, range: Option<(f64, f64)>) -> Result<(f64, f64), CurveError> {
+        match (range, self.domain().bounds()) {
+            (Some(r), _) => {
+                if !r.0.is_finite() || !r.1.is_finite() {
+                    return Err(CurveError::NonFinite("curve range"));
+                }
+                if r.0 == r.1 {
+                    return Err(CurveError::Degenerate("empty curve range"));
+                }
+                Ok(r)
+            }
+            (None, Some(b)) => Ok(b),
+            (None, None) => Err(CurveError::UnboundedTessellation),
+        }
+    }
+
+    /// Endpoints of a bounded segment. For a full circle/ellipse both ends are
+    /// the `t = 0` point.
+    pub fn endpoints(&self, range: Option<(f64, f64)>) -> Result<(Point2, Point2), CurveError> {
+        let (t0, t1) = self.param_range(range)?;
+        Ok((self.eval(t0), self.eval(t1)))
+    }
 }
 
 #[cfg(test)]
@@ -375,5 +434,29 @@ mod tests {
         assert!(Curve2::circle(Point2::ORIGIN, 0.0).is_err());
         assert!(Curve2::line_from_points(Point2::ORIGIN, Point2::ORIGIN).is_err());
         assert!(Curve2::arc(Point2::ORIGIN, 1.0, 0.0, 0.0).is_err());
+    }
+
+    #[test]
+    fn bulge_semicircle() {
+        let arc = Arc2::from_bulge(Point2::new(0.0, 0.0), Point2::new(2.0, 0.0), 1.0).unwrap();
+        assert!((arc.radius - 1.0).abs() < 1e-12);
+        assert!((arc.center.x - 1.0).abs() < 1e-12);
+        assert!(arc.center.y.abs() < 1e-12);
+        assert!((arc.sweep - PI).abs() < 1e-12);
+        assert_pt(arc.eval(arc.start_angle), 0.0, 0.0, 1e-12);
+        assert_pt(arc.eval(arc.start_angle + arc.sweep), 2.0, 0.0, 1e-12);
+        let mid_t = arc.start_angle + 0.5 * arc.sweep;
+        // Positive bulge is CCW: from (0,0) to (2,0) around (1,0) the arc
+        // goes through (1, -1).
+        assert_pt(arc.eval(mid_t), 1.0, -1.0, 1e-12);
+    }
+
+    #[test]
+    fn bulge_quarter_circle() {
+        let bulge = (std::f64::consts::FRAC_PI_8).tan();
+        let arc = Arc2::from_bulge(Point2::new(1.0, 0.0), Point2::new(0.0, 1.0), bulge).unwrap();
+        assert!((arc.radius - 1.0).abs() < 1e-12);
+        assert!(arc.center.x.abs() < 1e-12 && arc.center.y.abs() < 1e-12);
+        assert!((arc.sweep - FRAC_PI_2).abs() < 1e-12);
     }
 }

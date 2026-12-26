@@ -109,6 +109,21 @@ pub fn extrude_from_input(input: &ExtrudeInput) -> Result<Model, KernelError> {
     if input.feature_id.is_empty() {
         return Err(KernelError::invalid_input("feature_id is required"));
     }
+    if let Some(cp) = &input.curve_profile {
+        let (z0, z1) = input.extent.interval()?;
+        let profile = cp
+            .to_profile()
+            .map_err(|e| KernelError::invalid_input(e.to_string()))?;
+        let mut model =
+            crate::ops::analytic::extrude_curve_profile(&profile, z0, z1, &input.feature_id)?;
+        let chord = input.chord_tol_mm.unwrap_or(0.1);
+        model.curve_profiles.push(StoredCurveProfile {
+            feature_id: input.feature_id.clone(),
+            chord_tol_mm: chord,
+            profile: cp.clone(),
+        });
+        return Ok(model);
+    }
     let (poly, stored) = resolve_profile(input)?;
     let mut model = extrude(poly, input.extent, &input.feature_id)?;
     if let Some(s) = stored {

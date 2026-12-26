@@ -169,9 +169,23 @@ impl Model {
     }
 
     pub fn surface_frame(&self, id: FaceId) -> Option<crate::geom::Frame> {
+        self.surface_rec(id).map(|s| s.frame())
+    }
+
+    pub fn surface_rec(&self, id: FaceId) -> Option<&crate::geom::SurfaceRec> {
         let face = self.face(id)?;
         let sid = face.surface?;
-        self.surfaces.get(sid.0 as usize).map(|s| s.frame())
+        self.surfaces.get(sid.0 as usize)
+    }
+
+    pub fn curve_rec(&self, id: CurveId) -> Option<&crate::geom::CurveRec> {
+        self.curves.get(id.0 as usize)
+    }
+
+    pub fn edge_curve(&self, id: EdgeId) -> Option<&crate::geom::CurveRec> {
+        let e = self.edge(id)?;
+        let cid = e.curve?;
+        self.curve_rec(cid)
     }
 }
 
