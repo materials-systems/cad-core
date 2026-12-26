@@ -1,14 +1,14 @@
 //! Versioned kernel API: requests/results and error types.
 //!
-//! Phase 4 adds STEP import/export. Existing Phase 0–3 calls
-//! (`version`, `capabilities`) keep their meaning; the list is additive.
+//! Phase 5 adds fillets, chamfers, shells, thicken, and planar direct edits.
+//! Existing Phase 0–4 calls keep their meaning; the list is additive.
 
 use serde::{Deserialize, Serialize};
 
-/// Kernel API version. `4` is Phase 4 (STEP AP214/AP242 B-Rep). Existing
+/// Kernel API version. `5` is Phase 5 (fillets / chamfers / shells). Existing
 /// calls keep their meaning once a version is released; new calls are added
 /// additively.
-pub const API_VERSION: u32 = 4;
+pub const API_VERSION: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KernelVersion {
@@ -108,7 +108,7 @@ pub fn version() -> KernelVersion {
     }
 }
 
-/// Operations this build supports. Phase 4: planar + analytic + booleans + STEP.
+/// Operations this build supports. Phase 5: finishing + planar direct-edit.
 pub fn capabilities() -> Vec<String> {
     [
         "extrude",
@@ -131,6 +131,15 @@ pub fn capabilities() -> Vec<String> {
         "serialize",
         "export_step",
         "import_step",
+        "chamfer",
+        "fillet",
+        "shell",
+        "thicken",
+        "draft_face",
+        "delete_face",
+        "remove_redundant_edges",
+        "offset_edge",
+        "offset_face_loop",
     ]
     .into_iter()
     .map(str::to_string)
@@ -142,14 +151,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn version_is_phase_4() {
+    fn version_is_phase_5() {
         let v = version();
-        assert_eq!(v.api, 4);
+        assert_eq!(v.api, 5);
         assert_eq!(v.crate_version, "0.1.0");
     }
 
     #[test]
-    fn capabilities_list_phase_4_ops() {
+    fn capabilities_list_phase_5_ops() {
         let caps = capabilities();
         assert!(caps.contains(&"extrude".to_string()));
         assert!(caps.contains(&"revolve".to_string()));
@@ -160,6 +169,12 @@ mod tests {
         assert!(caps.contains(&"offset_face".to_string()));
         assert!(caps.contains(&"export_step".to_string()));
         assert!(caps.contains(&"import_step".to_string()));
-        assert!(!caps.iter().any(|c| c.contains("fillet")));
+        assert!(caps.contains(&"fillet".to_string()));
+        assert!(caps.contains(&"chamfer".to_string()));
+        assert!(caps.contains(&"shell".to_string()));
+        assert!(caps.contains(&"thicken".to_string()));
+        assert!(caps.contains(&"draft_face".to_string()));
+        assert!(caps.contains(&"delete_face".to_string()));
+        assert!(!caps.iter().any(|c| c.contains("nurbs")));
     }
 }

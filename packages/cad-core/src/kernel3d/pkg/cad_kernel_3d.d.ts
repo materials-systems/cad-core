@@ -2,12 +2,12 @@
 /* eslint-disable */
 
 /**
- * List of supported Phase 4 operation names.
+ * List of supported Phase 5 operation names.
  */
 export function kernel3d_capabilities(): any;
 
 /**
- * Evaluate a tagged Phase 4 request `{ op, args }`.
+ * Evaluate a tagged Phase 5 request `{ op, args }`.
  */
 export function kernel3d_eval(input: any): any;
 

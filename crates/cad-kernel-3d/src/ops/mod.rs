@@ -1,5 +1,5 @@
 //! Solid operations: extrude/revolve, general B-rep booleans, imprint / cut /
-//! split-body, and STEP via `export_step` / `import_step`.
+//! split-body, STEP, and Phase 5 finishing / direct-edit ops.
 
 pub mod analytic;
 pub mod boolean;
@@ -7,7 +7,10 @@ pub mod builder;
 pub mod check;
 pub mod edit;
 pub mod extrude;
+pub mod finish;
+pub mod heal;
 pub mod mass;
+pub mod pieces;
 pub mod poly2;
 pub mod profile;
 pub mod revolve;
@@ -34,13 +37,23 @@ pub use edit::{
     OffsetFaceInput,
 };
 pub use extrude::{extrude, extrude_from_input, ExtrudeExtent, ExtrudeInput};
+pub use finish::{
+    chamfer, chamfer_from_input, fillet, fillet_from_input, shell, shell_from_input, thicken,
+    thicken_from_input, ChamferInput, FilletInput, ShellInput, ThickenInput,
+};
+pub use heal::{
+    delete_face, delete_face_from_input, draft_face, draft_from_input, offset_edge,
+    offset_edge_from_input, offset_face_loop, offset_face_loop_from_input, remove_redundant_edges,
+    remove_redundant_from_input, DeleteFaceInput, DraftFaceInput, OffsetEdgeInput,
+    OffsetFaceLoopInput, RemoveRedundantInput,
+};
 pub use mass::{mass_properties, MassProperties};
 pub use profile::{PolyLoop, PolyProfile, PolyProfileDto};
 pub use revolve::{revolve, revolve_from_input, RevolveInput};
 pub use transform::{circular_pattern, linear_pattern, mirror_model, transform_model};
 
-/// Phase identifier. Phase 4 implements STEP import/export.
-pub const PHASE: u32 = 4;
+/// Phase identifier. Phase 5 implements fillets, chamfers, shells, and drafts.
+pub const PHASE: u32 = 5;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", content = "args", rename_all = "snake_case")]
@@ -108,6 +121,15 @@ pub enum Request {
     ImportStep {
         step: String,
     },
+    Chamfer(ChamferInput),
+    Fillet(FilletInput),
+    Shell(ShellInput),
+    Thicken(ThickenInput),
+    DraftFace(DraftFaceInput),
+    DeleteFace(DeleteFaceInput),
+    RemoveRedundantEdges(RemoveRedundantInput),
+    OffsetEdge(OffsetEdgeInput),
+    OffsetFaceLoop(OffsetFaceLoopInput),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -257,5 +279,16 @@ pub fn eval(req: Request) -> Result<Response, KernelError> {
                 warnings: r.warnings,
             })
         }
+        Request::Chamfer(input) => Ok(Response::Edit(chamfer_from_input(&input)?)),
+        Request::Fillet(input) => Ok(Response::Edit(fillet_from_input(&input)?)),
+        Request::Shell(input) => Ok(Response::Edit(shell_from_input(&input)?)),
+        Request::Thicken(input) => Ok(Response::Edit(thicken_from_input(&input)?)),
+        Request::DraftFace(input) => Ok(Response::Edit(draft_from_input(&input)?)),
+        Request::DeleteFace(input) => Ok(Response::Edit(delete_face_from_input(&input)?)),
+        Request::RemoveRedundantEdges(input) => {
+            Ok(Response::Edit(remove_redundant_from_input(&input)?))
+        }
+        Request::OffsetEdge(input) => Ok(Response::Edit(offset_edge_from_input(&input)?)),
+        Request::OffsetFaceLoop(input) => Ok(Response::Edit(offset_face_loop_from_input(&input)?)),
     }
 }

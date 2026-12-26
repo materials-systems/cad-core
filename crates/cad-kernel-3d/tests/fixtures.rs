@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use cad_geom_curves::{Curve2, Frame, Point2};
 use cad_kernel_3d::geom::{Curve2Dto, CurveProfileDto, FrameDto, ProfileSegmentDto};
 use cad_kernel_3d::ops::extrude::extrude_from_input;
-use cad_kernel_3d::{deserialize, geometry_check, serialize, validate, ExtrudeExtent};
+use cad_kernel_3d::{deserialize, geometry_check, serialize, shell, validate, ExtrudeExtent};
 use common::box_60_40_20;
 use serde::Deserialize;
 
@@ -96,6 +96,30 @@ fn box_through_hole_d10_matches_fixture() {
     assert!(
         (chk.volume - exp.volume_mm3).abs() < 1e-6,
         "volume {} expected {}",
+        chk.volume,
+        exp.volume_mm3
+    );
+    assert_eq!(chk.face_count, exp.face_count);
+    assert_eq!(chk.watertight, exp.watertight);
+    for i in 0..3 {
+        assert!((chk.bbox_min[i] - exp.bbox_min[i]).abs() < 1e-6);
+        assert!((chk.bbox_max[i] - exp.bbox_max[i]).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn shell_2mm_60x40x20_matches_fixture() {
+    let r = shell(&box_60_40_20(), 2.0, "inward", &[], "shell-2mm").unwrap();
+    assert!(validate(&r.model).ok, "{:?}", validate(&r.model).errors);
+    let bytes = serialize(&r.model).unwrap();
+    let back = deserialize(&bytes).unwrap();
+    assert!(validate(&back).ok);
+    let chk = geometry_check(&back).unwrap();
+    let path = fixtures_dir().join("shell-2mm-60x40x20/expected.json");
+    let exp: Expected = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    assert!(
+        (chk.volume - exp.volume_mm3).abs() < 1.0,
+        "volume {} expected {} (15.74 cm³)",
         chk.volume,
         exp.volume_mm3
     );
