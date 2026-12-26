@@ -2,10 +2,10 @@
 
 3D CAD geometry kernel for cad-core (Apache-2.0), compiled to WASM.
 
-Phase 3: general B-rep booleans (`union` / `difference` / `intersection` /
-`xor`) on planar and analytic (cylinder/plane, cylinder/cylinder) solids,
-plus imprint, cut, and split-body. Phase 2 exact circles/cylinders remain.
-STEP, fillets and NURBS stay later.
+Phase 4: STEP AP214/AP242 analytic B-Rep import and export (`export_step` /
+`import_step`) on top of planar/analytic solids and Phase 3 booleans
+(circles, cylinders, cones, spheres, tori; imprint / cut / split-body).
+Fillets/shells and NURBS stay later. Entity mapping: `docs/step-mapping.md`.
 
 See `TOLERANCES.md` and `DECISIONS.md`.
 

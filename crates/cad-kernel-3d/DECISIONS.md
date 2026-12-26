@@ -166,7 +166,7 @@ Format name `cad-kernel-3d-native`, version `0`. JSON via `serde_json`,
 UTF-8. The document is `{ format, version, model }` where `model` is the
 indexed-arena B-rep (surfaces, curves, and curve_profiles are `#[serde(default)]`
 so Phase 0 empty documents still load). Unknown `format` or other `version`
-is `InvalidInput`. STEP is Phase 4.
+is `InvalidInput`. STEP AP214/AP242 is Phase 4 (`docs/step-mapping.md`).
 
 ## Phase 2 additions
 
@@ -216,12 +216,33 @@ is `InvalidInput`. STEP is Phase 4.
   `cad-kernel`. Editor backend remains OCCT. STEP / fillets / NURBS stay
   Phase 4+.
 
+## Phase 4 additions
+
+- **API_VERSION = 4.** Phase 0–3 calls keep their meaning. Capabilities add
+  `export_step` and `import_step`.
+- **STEP AP214 export** (`AUTOMOTIVE_DESIGN`) of watertight
+  `MANIFOLD_SOLID_BREP` / `BREP_WITH_VOIDS` and sheet
+  `OPEN_SHELL` / `SHELL_BASED_SURFACE_MODEL`. Units are millimetres
+  (`SI_UNIT(.MILLI.,.METRE.)`). `Body.name` is the `PRODUCT` name.
+- **Analytic geometry only:** `PLANE`, `CYLINDRICAL_SURFACE`,
+  `CONICAL_SURFACE`, `SPHERICAL_SURFACE`, `TOROIDAL_SURFACE`, `LINE`,
+  `CIRCLE`, `ELLIPSE`, plus topology (`EDGE_CURVE`, `ORIENTED_EDGE`,
+  `FACE_OUTER_BOUND`, `FACE_BOUND`, `ADVANCED_FACE`, `CLOSED_SHELL`).
+  Manifold edges are written once and shared.
+- **STEP import** reconstructs the same subset. NURBS/B-splines used as
+  face or edge geometry return `ErrorCode::Unsupported` with STEP ids.
+  Assemblies, colours, and PMI are warnings, not silent topology. No
+  healing. Mapping: `docs/step-mapping.md`.
+- **Still no truck / OCCT Rust / Plasticity.** Still no Cargo dep on
+  `cad-kernel`. Editor backend remains OCCT. Fillets/shells and NURBS
+  stay later phases.
+
 ## WASM output
 
 - Script: `pnpm build:wasm3d`
 - Folder: `packages/cad-core/src/kernel3d/pkg/` (committed, like 2D)
-- Phase 2 WASM stays in the same folder; size is still about 1 MiB
-  (`cad_kernel_3d_bg.wasm`; i_overlay, no rayon). Phase 0 was about 30 KiB.
+- Phase 4 WASM stays in the same folder (`cad_kernel_3d_bg.wasm`; i_overlay,
+  no rayon). No new Cargo dependencies.
 - Do **not** write into `packages/cad-core/src/kernel/pkg/`
 - Do **not** publish an npm package for the 3D WASM in this phase
 - Do **not** bump `@materialssystems/cad-core` or `@materialssystems/cad-kernel`
@@ -229,10 +250,9 @@ is `InvalidInput`. STEP is Phase 4.
 
 ## API compatibility
 
-`API_VERSION = 3`. `kernel3d_capabilities()` lists Phase 2 operations plus
-`imprint`, `split_body`, `cut`. Extrude/revolve/edits keep their Phase 2
-meaning. Once a version is released, existing calls keep their meaning; new
-operations are added to the capability list.
+`API_VERSION = 4`. `kernel3d_capabilities()` lists Phase 1–3 operations plus
+`export_step` and `import_step`. Once a version is released, existing calls
+keep their meaning; new operations are added to the capability list.
 
 ## Layering
 

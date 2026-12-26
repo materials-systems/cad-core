@@ -1,4 +1,4 @@
-//! Native serialization for tests and caching. STEP is Phase 4.
+//! Native serialization for tests and caching. STEP lives in `exchange::step`.
 
 use serde::{Deserialize, Serialize};
 

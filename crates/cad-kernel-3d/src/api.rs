@@ -1,14 +1,14 @@
 //! Versioned kernel API: requests/results and error types.
 //!
-//! Phase 3 adds general B-rep booleans, imprint, cut, and split-body.
-//! Existing Phase 0–2 calls keep their meaning; the list is additive.
+//! Phase 4 adds STEP import/export. Existing Phase 0–3 calls
+//! (`version`, `capabilities`) keep their meaning; the list is additive.
 
 use serde::{Deserialize, Serialize};
 
-/// Kernel API version. `3` is Phase 3 (general booleans). Existing
+/// Kernel API version. `4` is Phase 4 (STEP AP214/AP242 B-Rep). Existing
 /// calls keep their meaning once a version is released; new calls are added
 /// additively.
-pub const API_VERSION: u32 = 3;
+pub const API_VERSION: u32 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KernelVersion {
@@ -108,7 +108,7 @@ pub fn version() -> KernelVersion {
     }
 }
 
-/// Operations this build supports. Phase 3: planar + analytic + general booleans.
+/// Operations this build supports. Phase 4: planar + analytic + booleans + STEP.
 pub fn capabilities() -> Vec<String> {
     [
         "extrude",
@@ -129,6 +129,8 @@ pub fn capabilities() -> Vec<String> {
         "mass_properties",
         "geometry_check",
         "serialize",
+        "export_step",
+        "import_step",
     ]
     .into_iter()
     .map(str::to_string)
@@ -140,14 +142,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn version_is_phase_3() {
+    fn version_is_phase_4() {
         let v = version();
-        assert_eq!(v.api, 3);
+        assert_eq!(v.api, 4);
         assert_eq!(v.crate_version, "0.1.0");
     }
 
     #[test]
-    fn capabilities_list_phase_3_ops() {
+    fn capabilities_list_phase_4_ops() {
         let caps = capabilities();
         assert!(caps.contains(&"extrude".to_string()));
         assert!(caps.contains(&"revolve".to_string()));
@@ -156,8 +158,8 @@ mod tests {
         assert!(caps.contains(&"split_body".to_string()));
         assert!(caps.contains(&"cut".to_string()));
         assert!(caps.contains(&"offset_face".to_string()));
-        assert!(!caps
-            .iter()
-            .any(|c| c.contains("fillet") || c.contains("step")));
+        assert!(caps.contains(&"export_step".to_string()));
+        assert!(caps.contains(&"import_step".to_string()));
+        assert!(!caps.iter().any(|c| c.contains("fillet")));
     }
 }

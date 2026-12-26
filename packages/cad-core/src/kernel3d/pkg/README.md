@@ -1,6 +1,6 @@
 # cad-kernel-3d WASM
 
-3D CAD kernel (Phase 3: general booleans, imprint, cut, split-body) compiled to
+3D CAD kernel (Phase 4: analytic solids + STEP import/export) compiled to
 WebAssembly from `crates/cad-kernel-3d`. Apache-2.0.
 
 This is the committed `wasm-pack --target web` output of `pnpm build:wasm3d`.
@@ -15,9 +15,11 @@ import init, {
   kernel3d_eval,
 } from "./cad_kernel_3d.js";
 await init();
-kernel3d_version();        // { api: 3, crate: "0.1.0" }
-kernel3d_capabilities();   // ["extrude", "revolve", "boolean", "imprint", …]
+kernel3d_version();        // { api: 4, crate: "0.1.0" }
+kernel3d_capabilities();   // ["extrude", "revolve", …, "export_step", "import_step"]
 kernel3d_eval({ op: "extrude", args: { /* ExtrudeInput */ } });
+kernel3d_eval({ op: "export_step", args: { model, name: "Solid" } });
+kernel3d_eval({ op: "import_step", args: { step } });
 ```
 
 Requests are `{ op, args }`. Unsupported analytic pairs return
