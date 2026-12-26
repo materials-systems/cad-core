@@ -1,5 +1,5 @@
-//! Solid operations (Phase 3): extrude/revolve with analytic cylinders,
-//! general B-rep booleans, imprint / cut / split-body.
+//! Solid operations: extrude/revolve, general B-rep booleans, imprint / cut /
+//! split-body, and STEP via `export_step` / `import_step`.
 
 pub mod analytic;
 pub mod boolean;
@@ -39,8 +39,8 @@ pub use profile::{PolyLoop, PolyProfile, PolyProfileDto};
 pub use revolve::{revolve, revolve_from_input, RevolveInput};
 pub use transform::{circular_pattern, linear_pattern, mirror_model, transform_model};
 
-/// Phase identifier. Phase 3 implements general B-rep booleans.
-pub const PHASE: u32 = 3;
+/// Phase identifier. Phase 4 implements STEP import/export.
+pub const PHASE: u32 = 4;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", content = "args", rename_all = "snake_case")]
@@ -100,11 +100,25 @@ pub enum Request {
     Validate {
         model: Model,
     },
+    ExportStep {
+        model: Model,
+        #[serde(default)]
+        name: Option<String>,
+    },
+    ImportStep {
+        step: String,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Response {
+    /// `{ model, warnings }` — must stay before [`Response::Model`] so untagged
+    /// serde does not drop the warnings field.
+    StepImport {
+        model: Model,
+        warnings: Vec<crate::exchange::StepIssue>,
+    },
     Model { model: Model },
     Edit(EditResult),
     Frame { frame: FrameDto },
@@ -113,6 +127,7 @@ pub enum Response {
     Check(GeometryCheckReport),
     Bytes { json: String },
     Validation { ok: bool, errors: Vec<String> },
+    StepFile { step: String },
 }
 
 pub fn eval(req: Request) -> Result<Response, KernelError> {
@@ -229,6 +244,17 @@ pub fn eval(req: Request) -> Result<Response, KernelError> {
             Ok(Response::Validation {
                 ok: r.ok,
                 errors: r.errors.iter().map(|e| e.message.clone()).collect(),
+            })
+        }
+        Request::ExportStep { model, name } => {
+            let step = crate::exchange::export_step(&model, name.as_deref())?;
+            Ok(Response::StepFile { step })
+        }
+        Request::ImportStep { step } => {
+            let r = crate::exchange::import_step(&step)?;
+            Ok(Response::StepImport {
+                model: r.model,
+                warnings: r.warnings,
             })
         }
     }

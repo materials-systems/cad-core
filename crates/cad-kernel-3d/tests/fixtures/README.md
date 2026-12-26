@@ -19,6 +19,13 @@ changes on purpose, the PR must explain the change.
   60×40 rectangle with a Ø10 circular through-hole; 7 faces (OCCT match).
   Volume is analytic, not a faceted polygon.
 
+## Phase 4
+
+- `occt-box-cut.step` — OCCT XCAF export of a 60×40×20 box minus a 20×20×20
+  through-hole (volume 40 000 mm³, 10 faces). Uses `FACE_BOUND` (no
+  `FACE_OUTER_BOUND`) and `ADVANCED_FACE` `same_sense=.F.` on several
+  planes, which is the importer's OCCT boolean-cut case.
+
 ## Later phases
 
 - `shell-2mm-60x40x20` — 15.74 cm³ (Phase 5)

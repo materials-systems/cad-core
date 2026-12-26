@@ -1,8 +1,8 @@
 //! 3D CAD geometry kernel (B-rep), Apache-2.0.
 //!
-//! Phase 3: general B-rep booleans (union/difference/intersection/xor),
-//! imprint, cut, and split-body on planar and analytic (cylinder/plane,
-//! cylinder/cylinder) solids. STEP, fillets and NURBS stay later.
+//! Phase 4: STEP AP214/AP242 analytic B-Rep import and export on top of
+//! planar/analytic solids and Phase 3 booleans. Fillets/shells and NURBS
+//! stay later.
 
 pub mod api;
 pub mod exchange;
@@ -16,7 +16,10 @@ pub mod validate;
 pub mod wasm;
 
 pub use api::{capabilities, version, ErrorCode, KernelError, KernelVersion, API_VERSION};
-pub use exchange::{deserialize, serialize, NativeDocument, NATIVE_FORMAT, NATIVE_FORMAT_VERSION};
+pub use exchange::{
+    deserialize, export_step, import_step, serialize, NativeDocument, StepImport, StepIssue,
+    NATIVE_FORMAT, NATIVE_FORMAT_VERSION,
+};
 pub use geom::{Curve2, Curve3, Frame, Point2, Point3, Surface, Vec2, Vec3};
 pub use math::{Mat4, ANGLE_TOL_RAD, MODEL_TOL_MM};
 pub use mesh::{tessellate, MeshBuffers, TessellateOptions};

@@ -1,17 +1,17 @@
-//! Version / capability API (Phase 3 operations list).
+//! Version / capability API (Phase 4 operations list).
 
 use cad_kernel_3d::{capabilities, version, API_VERSION};
 
 #[test]
-fn reports_api_version_three() {
+fn reports_api_version_four() {
     let v = version();
     assert_eq!(v.api, API_VERSION);
-    assert_eq!(v.api, 3);
+    assert_eq!(v.api, 4);
     assert_eq!(v.crate_version, env!("CARGO_PKG_VERSION"));
 }
 
 #[test]
-fn reports_phase_3_operations() {
+fn reports_phase_4_operations() {
     let caps = capabilities();
     for op in [
         "extrude",
@@ -32,9 +32,10 @@ fn reports_phase_3_operations() {
         "mass_properties",
         "geometry_check",
         "serialize",
+        "export_step",
+        "import_step",
     ] {
         assert!(caps.iter().any(|c| c == op), "missing capability {op}");
     }
     assert!(!caps.iter().any(|c| c.contains("fillet")));
-    assert!(!caps.iter().any(|c| c.contains("step")));
 }

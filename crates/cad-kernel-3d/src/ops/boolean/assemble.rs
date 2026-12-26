@@ -335,6 +335,7 @@ fn group_shells(model: &mut Model, as_sheet: bool) -> Result<(), KernelError> {
             kind: BodyKind::Sheet,
             solids: Vec::new(),
             sheets,
+            name: String::new(),
         });
         return Ok(());
     }
@@ -425,6 +426,7 @@ fn group_shells(model: &mut Model, as_sheet: bool) -> Result<(), KernelError> {
         kind,
         solids: soids,
         sheets: Vec::new(),
+        name: String::new(),
     });
     Ok(())
 }

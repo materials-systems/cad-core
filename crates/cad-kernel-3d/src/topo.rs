@@ -112,6 +112,9 @@ pub struct Body {
     pub kind: BodyKind,
     pub solids: Vec<SolidId>,
     pub sheets: Vec<SheetId>,
+    /// Product name written to STEP `PRODUCT`. Empty on native models until set.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
 }
 
 /// Indexed-arena B-rep model.

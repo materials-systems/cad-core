@@ -36,6 +36,85 @@ impl ModelBuilder {
         &mut self.model
     }
 
+    pub(crate) fn model_ref(&self) -> &Model {
+        &self.model
+    }
+
+    /// Always create a new edge (no vertex-pair intern). Used by STEP import.
+    pub(crate) fn add_edge_unshared(
+        &mut self,
+        start: VertexId,
+        end: VertexId,
+        curve: Option<CurveRec>,
+        t_start: f64,
+        t_end: f64,
+        prov: Provenance,
+    ) -> Result<EdgeId, KernelError> {
+        let closed = start == end;
+        if closed && curve.as_ref().map(|c| c.is_closed()).unwrap_or(false) == false {
+            return Err(KernelError::degenerate(
+                "closed edge requires a closed curve",
+            ));
+        }
+        let pa = self
+            .model
+            .vertex_point(start)
+            .ok_or_else(|| KernelError::invalid_input("missing start vertex"))?;
+        let pb = self
+            .model
+            .vertex_point(end)
+            .ok_or_else(|| KernelError::invalid_input("missing end vertex"))?;
+        let (stored, ts, te) = if let Some(c) = curve {
+            (Some(c), t_start, t_end)
+        } else {
+            let rec = CurveRec::line(pa, pb);
+            let len = pa.distance(pb);
+            (rec, 0.0, len)
+        };
+        let cid = stored.map(|c| {
+            let id = crate::topo::CurveId(self.model.curves.len() as u32);
+            self.model.curves.push(c);
+            id
+        });
+        let id = EdgeId(self.model.edges.len() as u32);
+        let stable_id = prov.edge_id();
+        self.model.edges.push(Edge {
+            curve: cid,
+            start,
+            end,
+            t_start: ts,
+            t_end: te,
+            tolerance: default_tolerance(),
+            provenance: prov,
+            stable_id,
+        });
+        Ok(id)
+    }
+
+    pub(crate) fn push_shell(&mut self, shell: Shell) -> ShellId {
+        let id = ShellId(self.model.shells.len() as u32);
+        self.model.shells.push(shell);
+        id
+    }
+
+    pub(crate) fn push_solid(&mut self, solid: Solid) -> crate::topo::SolidId {
+        let id = crate::topo::SolidId(self.model.solids.len() as u32);
+        self.model.solids.push(solid);
+        id
+    }
+
+    pub(crate) fn push_sheet(&mut self, sheet: Sheet) -> crate::topo::SheetId {
+        let id = crate::topo::SheetId(self.model.sheets.len() as u32);
+        self.model.sheets.push(sheet);
+        id
+    }
+
+    /// Link coedge mates and return the topology without wrapping a new solid.
+    pub(crate) fn finish_topology(mut self) -> Result<Model, KernelError> {
+        self.link_mates()?;
+        Ok(self.model)
+    }
+
     pub fn add_vertex(&mut self, p: Point3, prov: Provenance) -> VertexId {
         let id = VertexId(self.model.vertices.len() as u32);
         let stable_id = prov.vertex_id();
@@ -254,6 +333,7 @@ impl ModelBuilder {
             kind: BodyKind::Solid,
             solids: vec![soid],
             sheets: Vec::new(),
+            name: String::new(),
         });
         ensure_positive_volume(&mut self.model)?;
         Ok(self.model)
@@ -276,6 +356,7 @@ impl ModelBuilder {
             kind: BodyKind::Sheet,
             solids: Vec::new(),
             sheets: vec![sid],
+            name: String::new(),
         });
         Ok(self.model)
     }
@@ -422,6 +503,7 @@ pub fn append_model(a: &Model, b: &Model) -> Result<Model, KernelError> {
         kind,
         solids,
         sheets,
+        name: String::new(),
     }];
     Ok(out)
 }

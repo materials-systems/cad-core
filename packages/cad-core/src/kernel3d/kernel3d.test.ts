@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
- * Phase 3 3D kernel WASM: version, capabilities, eval(extrude), booleans,
- * imprint, split-body, and cut.
+ * Phase 4 3D kernel WASM: version, capabilities, eval(extrude), booleans,
+ * imprint, split-body, cut, and STEP.
  * The editor still uses OCCT as the default 3D backend; this module is
  * not wired into modelling commands.
  *
@@ -36,14 +36,34 @@ function asRecord(value: unknown): Record<string, unknown> {
   throw new Error(`expected object, got ${typeof value}`);
 }
 
-describe("cad-kernel-3d WASM (Phase 3)", () => {
-  it("reports api version 3", () => {
+function boxArgs(featureId: string, w: number, d: number, h: number) {
+  return {
+    feature_id: featureId,
+    profile: {
+      frame: {
+        origin: [0, 0, 0],
+        x_dir: [1, 0, 0],
+        y_dir: [0, 1, 0],
+        z_dir: [0, 0, 1],
+      },
+      outer: { points: [[0, 0], [w, 0], [w, d], [0, d]] },
+    },
+    extent: { kind: "blind", depth: h, offset: 0 },
+  };
+}
+
+function extrudeBox() {
+  return asRecord(kernel3d_eval({ op: "extrude", args: boxArgs("extrude-1", 60, 40, 20) }));
+}
+
+describe("cad-kernel-3d WASM (Phase 4)", () => {
+  it("reports api version 4", () => {
     const v = asRecord(kernel3d_version());
-    expect(v.api).toBe(3);
+    expect(v.api).toBe(4);
     expect(v.crate).toBe("0.1.0");
   });
 
-  it("lists Phase 3 operations and omits fillets/STEP", () => {
+  it("lists Phase 4 operations including STEP and omits fillets", () => {
     const caps = kernel3d_capabilities() as string[];
     for (const op of [
       "extrude",
@@ -64,31 +84,16 @@ describe("cad-kernel-3d WASM (Phase 3)", () => {
       "mass_properties",
       "geometry_check",
       "serialize",
+      "export_step",
+      "import_step",
     ]) {
       expect(caps).toContain(op);
     }
-    expect(caps.some((c) => c.includes("fillet") || c.includes("step"))).toBe(false);
+    expect(caps.some((c) => c.includes("fillet"))).toBe(false);
   });
 
   it("extrudes a 60×40×20 box via kernel3d_eval", () => {
-    const resp = asRecord(
-      kernel3d_eval({
-        op: "extrude",
-        args: {
-          feature_id: "extrude-1",
-          profile: {
-            frame: {
-              origin: [0, 0, 0],
-              x_dir: [1, 0, 0],
-              y_dir: [0, 1, 0],
-              z_dir: [0, 0, 1],
-            },
-            outer: { points: [[0, 0], [60, 0], [60, 40], [0, 40]] },
-          },
-          extent: { kind: "blind", depth: 20, offset: 0 },
-        },
-      }),
-    );
+    const resp = extrudeBox();
     expect(resp.model).toBeTruthy();
     const check = asRecord(
       kernel3d_eval({
@@ -205,20 +210,34 @@ describe("cad-kernel-3d WASM (Phase 3)", () => {
     expect(cutCheck.watertight).toBe(true);
     expect(cutCheck.volume).toBeCloseTo(24_000, 1);
   });
-});
 
-function boxArgs(featureId: string, w: number, d: number, h: number) {
-  return {
-    feature_id: featureId,
-    profile: {
-      frame: {
-        origin: [0, 0, 0],
-        x_dir: [1, 0, 0],
-        y_dir: [0, 1, 0],
-        z_dir: [0, 0, 1],
-      },
-      outer: { points: [[0, 0], [w, 0], [w, d], [0, d]] },
-    },
-    extent: { kind: "blind", depth: h, offset: 0 },
-  };
-}
+  it("round-trips a named box through export_step / import_step", () => {
+    const resp = extrudeBox();
+    const exported = asRecord(
+      kernel3d_eval({
+        op: "export_step",
+        args: { model: resp.model, name: "BoxBody" },
+      }),
+    );
+    const step = String(exported.step);
+    expect(step).toContain("MANIFOLD_SOLID_BREP");
+    expect(step).toContain("SI_UNIT(.MILLI.,.METRE.)");
+    expect(step).toContain("BoxBody");
+    const imported = asRecord(
+      kernel3d_eval({
+        op: "import_step",
+        args: { step },
+      }),
+    );
+    expect(imported.model).toBeTruthy();
+    const check = asRecord(
+      kernel3d_eval({
+        op: "geometry_check",
+        args: { model: imported.model },
+      }),
+    );
+    expect(check.watertight).toBe(true);
+    expect(check.volume).toBeCloseTo(48_000, 3);
+    expect(check.face_count).toBe(6);
+  });
+});

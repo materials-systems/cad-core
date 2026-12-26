@@ -1,65 +1,83 @@
 # HANDOFF
 
-## 3D Kernel Phase 3 (this PR)
+## 3D Kernel Phase 4 (this PR)
+
+### Goal
+
+Implement STEP AP214/AP242 B-Rep import and export in `crates/cad-kernel-3d`
+on top of merged Phase 0–3 (`cad-geom-curves` + analytic B-Rep). Strictly
+Phase 4: no fillets/shells (Phase 5) or NURBS (Phase 6). Do not change
+`crates/cad-kernel` public WASM, 2D drafting, or OCCT as the default editor
+backend. Keep cad-core 100% Apache-2.0 and host-neutral. Review-only PR;
+do not merge, publish, or deploy.
+
+### Done so far
+
+- **Export** — watertight `MANIFOLD_SOLID_BREP` / `BREP_WITH_VOIDS` and
+  sheet `OPEN_SHELL` / `SHELL_BASED_SURFACE_MODEL` with `PRODUCT` names
+  and millimetre units (`SI_UNIT(.MILLI.,.METRE.)`). Analytic surfaces
+  and curves: `PLANE`, `CYLINDRICAL_SURFACE`, `CONICAL_SURFACE`,
+  `SPHERICAL_SURFACE`, `TOROIDAL_SURFACE`, `LINE`, `CIRCLE`, `ELLIPSE`,
+  plus `EDGE_CURVE` / `ORIENTED_EDGE` / `FACE_OUTER_BOUND` / `FACE_BOUND`
+  / `ADVANCED_FACE` / `CLOSED_SHELL`. Manifold edges are shared once.
+- **Import** — ISO 10303-21 parser reconstructs `cad-kernel-3d` solids
+  for that subset. NURBS/B-splines used as face/edge geometry return
+  `ErrorCode::Unsupported` with STEP ids. Assemblies, colours, and PMI
+  are warnings. No healing. Planar `ADVANCED_FACE` `same_sense=.F.`
+  (typical OCCT) flips the plane frame rather than setting
+  `Face.reversed`, so inner-wall flux on boolean cuts stays correct.
+- **WASM** — `API_VERSION = 4`, capabilities `export_step` / `import_step`
+  on `kernel3d_eval({ op, args })`. Editor still uses OCCT. No npm publish.
+- **Tests** — Rust → STEP → Rust (box, box with hole, cylinder, boolean);
+  TypeScript/OCCT round-trips of the same shapes (volume, face count,
+  body name). Mapping: `crates/cad-kernel-3d/docs/step-mapping.md`.
+
+### Files that matter
+
+- `crates/cad-kernel-3d/src/exchange/{mod,native}.rs`
+- `crates/cad-kernel-3d/src/exchange/step/{mod,parse,write,read}.rs`
+- `crates/cad-kernel-3d/docs/step-mapping.md`
+- `crates/cad-kernel-3d/src/{api,ops/mod,wasm,topo,ops/builder}.rs`
+- `crates/cad-kernel-3d/tests/step.rs`
+- `crates/cad-kernel-3d/{DECISIONS,README}.md`
+- `packages/cad-core/src/kernel3d/pkg/` (committed WASM)
+- `packages/cad-core/src/kernel3d/kernel3d.test.ts`
+- `packages/cad-core/src/kernel3d/kernel3d.step.test.ts`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Phase 5: fillets/chamfers and shells on this kernel (still OCCT in the
+   editor). Phase 6: NURBS STEP entities.
+2. Dedicated comparison PR before switching any editor `faceOffset` /
+   `edgeMove` / imprint / STEP path off OCCT onto this kernel.
+
+### Open questions
+
+- Should unused NURBS in a file that also contains a complete analytic
+  solid stay a warning (today) or fail the whole import?
+- AP242 export as a second schema string vs AP214-only (import already
+  accepts both)?
+- WASM `kernel3d_eval` still uses adjacent tagging `{ op, args }` because
+  `boolean` already has an `op` field. Keep that, or rename boolean kind
+  to `mode`?
+
+---
+
+## 3D Kernel Phase 3 (merged)
 
 ### Goal
 
 Implement a general B-rep boolean solver in `crates/cad-kernel-3d` on top of
 merged Phase 0–2. Strictly Phase 3: `union` / `difference` / `intersection` /
 `xor` for faceted/planar solids and analytic curved faces (cylinder/plane,
-cylinder/cylinder), plus imprint, cut, and split-body. `keep_tools` and
-`new_body` options. Structured errors naming faces/edges — never a silent
-broken solid. Do not start Phase 4 STEP, Phase 5 fillets/shells, or Phase 6
-NURBS. Do not change `crates/cad-kernel` public WASM, 2D drafting, or OCCT as
-the default editor backend. Keep cad-core 100% Apache-2.0 and host-neutral.
-Review-only PR; do not merge, publish, or deploy.
+cylinder/cylinder), plus imprint, cut, and split-body.
 
 ### Done so far
 
-- **General solver** — face–face intersection, 2D arrangement (open cuts +
-  closed hole punch), in/out/on classification with a neighborhood test and
-  filtered `orient2d`/`orient3d`, selection table, topology rebuild with
-  T-junction splitting. Coincident planar faces punch loops; unsupported
-  analytic pairs (e.g. cone–cylinder) return `ErrorCode::Unsupported` with
-  the involved face ids.
-- **Fast paths** — disjoint AABB (using curve-aware mass bbox so cylinders
-  are not treated as a single generator line), AABB boxes, same-direction
-  prisms including **z-slabs** for different heights, circular-profile
-  cylinders as prisms. Box − cylinder and coaxial tube volumes match
-  analytic `π r² h` references to the existing mass tolerance.
-- **Imprint / cut / split** — curve imprint splits faces; plane split/cut
-  of AABB boxes; sheet ∩ solid stays a sheet; solid ∪ sheet imprints.
-- **API** — `API_VERSION = 3`, capabilities add `imprint`, `split_body`,
-  `cut`. `BooleanOptions { keep_tools, new_body, feature_id }`. Editor still
-  uses OCCT. No npm publish.
-
-### Files that matter
-
-- `crates/cad-kernel-3d/src/ops/boolean/{mod,fast,solver,intersect,arrange2,classify,assemble,imprint}.rs`
-- `crates/cad-kernel-3d/src/math/predicates.rs`
-- `crates/cad-kernel-3d/src/{api,lib,wasm,ops/mod}.rs`
-- `crates/cad-kernel-3d/tests/{boolean,ops,api}.rs`
-- `crates/cad-kernel-3d/{DECISIONS,TOLERANCES,README}.md`
-- `packages/cad-core/src/kernel3d/pkg/` (committed WASM)
-- `packages/cad-core/src/kernel3d/kernel3d.test.ts`
-- `HANDOFF.md`
-
-### Next 2 steps
-
-1. Phase 4: STEP import/export. Then a comparison PR before switching any
-   editor boolean / imprint / `faceOffset` path off OCCT onto this kernel.
-2. Phase 5: fillets, chamfers, shells. Phase 6: NURBS booleans.
-
-### Open questions
-
-- Should a general (non-prism) boolean that would be non-manifold return
-  `NonManifold` (today) or try a bounded number of T-junction/selection
-  retries before failing?
-- Cone–cylinder and unequal-radius skew cylinders stay `Unsupported`. Is
-  a sampled intersection curve in Phase 3.1 acceptable, or wait for NURBS?
-- WASM `kernel3d_eval` still uses adjacent tagging `{ op, args }` because
-  `boolean` already has an `op` field. Keep that, or rename boolean kind
-  to `mode`?
+General solver, AABB/prism/cylinder fast paths, imprint / cut / split-body,
+`API_VERSION = 3` with capabilities `imprint`, `split_body`, `cut`. Editor
+still uses OCCT.
 
 ---
 

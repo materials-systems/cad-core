@@ -31,7 +31,7 @@ cat > "$out/package.json" << 'EOF'
   "name": "cad-kernel-3d",
   "private": true,
   "type": "module",
-  "description": "3D CAD kernel (Phase 3) compiled to WASM — not published",
+  "description": "3D CAD kernel (Phase 4) compiled to WASM — not published",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "files": [
