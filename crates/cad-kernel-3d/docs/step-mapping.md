@@ -59,7 +59,9 @@ sharing; it does not heal gaps.
 | `RECTANGULAR_TRIMMED_SURFACE` | unwrapped to the basis surface |
 | `SURFACE_OF_LINEAR_EXTRUSION` of a line | `Plane` |
 | `SURFACE_OF_LINEAR_EXTRUSION` of a circle | `Cylinder` |
-| `B_SPLINE_SURFACE` and other NURBS | **error** `Unsupported` |
+| `B_SPLINE_SURFACE_WITH_KNOTS` | `Nurbs` (non-rational) |
+| `RATIONAL_B_SPLINE_SURFACE` (ANDOR with `B_SPLINE_SURFACE_WITH_KNOTS`) | `Nurbs` (weights) |
+| `B_SPLINE_SURFACE` without knots, Bézier / uniform | **error** `Unsupported` |
 
 `AXIS2_PLACEMENT_3D` maps to `Frame` (origin × millimetre scale, axis →
 `z_dir`, ref-direction → `x_dir`).
@@ -72,7 +74,9 @@ sharing; it does not heal gaps.
 | `CIRCLE` | `Circle` (closed edges) or circular arc (`t_start`/`t_end`) |
 | `ELLIPSE` | `Ellipse` |
 | `TRIMMED_CURVE` / `SURFACE_CURVE` / `SEAM_CURVE` | 3D basis curve |
-| `B_SPLINE_CURVE` and other NURBS | **error** `Unsupported` if used as edge geometry |
+| `B_SPLINE_CURVE_WITH_KNOTS` | `Nurbs` (non-rational) |
+| `RATIONAL_B_SPLINE_CURVE` (ANDOR with `B_SPLINE_CURVE_WITH_KNOTS`) | `Nurbs` (weights) |
+| `B_SPLINE_CURVE` without knots, Bézier / uniform | **error** `Unsupported` if used as edge geometry |
 
 A kernel `CurveRec::Arc` is exported as a `CIRCLE` (STEP has no arc
 entity); vertices and parameters carry the sweep.

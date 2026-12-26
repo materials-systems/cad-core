@@ -193,7 +193,7 @@ pub fn is_straight_edge(model: &Model, eid: EdgeId) -> bool {
     match model.edge_curve(eid) {
         None => true,
         Some(CurveRec::Line { .. }) => true,
-        Some(CurveRec::Circle { .. } | CurveRec::Arc { .. } | CurveRec::Ellipse { .. }) => false,
+        Some(CurveRec::Circle { .. } | CurveRec::Arc { .. } | CurveRec::Ellipse { .. } | CurveRec::Nurbs { .. }) => false,
     }
 }
 

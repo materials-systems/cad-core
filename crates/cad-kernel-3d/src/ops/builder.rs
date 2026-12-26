@@ -371,7 +371,7 @@ pub(crate) fn ensure_positive_volume(model: &mut Model) -> Result<(), KernelErro
         return Ok(());
     }
     for (i, s) in model.surfaces.iter_mut().enumerate() {
-        if s.is_planar() {
+        if matches!(s, SurfaceRec::Plane { .. }) {
             let mut f = s.frame();
             f.y_dir = -f.y_dir;
             f.z_dir = -f.z_dir;

@@ -468,6 +468,13 @@ fn on_curve(c: &CurveRec, p: Point3) -> bool {
             let y = q.dot(f.y_dir) / *y_radius;
             (x * x + y * y - 1.0).abs() <= 0.05
         }
+        CurveRec::Nurbs { .. } => c.as_nurbs().is_some_and(|n| {
+            let (t0, t1) = n.param_range();
+            (0..=16).any(|i| {
+                let t = t0 + (t1 - t0) * (i as f64 / 16.0);
+                n.eval(t).distance(p) <= MODEL_TOL_MM * 50.0
+            })
+        }),
     }
 }
 
@@ -489,13 +496,15 @@ fn param_span(c: &CurveRec, a: Point3, b: Point3) -> f64 {
                 a.distance(b)
             }
         }
+        CurveRec::Nurbs { .. } => a.distance(b),
     }
 }
 
 fn eval_on_surface(rec: &SurfaceRec, uv: Point2) -> Point3 {
     match rec {
-        SurfaceRec::Cylinder { .. } => rec.as_surface().eval(uv.x, uv.y),
-        SurfaceRec::Cone { .. } => rec.as_surface().eval(uv.x, uv.y),
+        SurfaceRec::Cylinder { .. } | SurfaceRec::Cone { .. } | SurfaceRec::Nurbs { .. } => {
+            rec.as_surface().eval(uv.x, uv.y)
+        }
         _ => rec.frame().to_world(uv),
     }
 }

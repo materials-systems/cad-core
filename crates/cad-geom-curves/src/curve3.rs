@@ -157,7 +157,7 @@ impl Ellipse3 {
 }
 
 /// A curve in space: a 2D curve placed on a plane, or a curve with no sketch plane.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Curve3 {
     /// 2D sketch curve on `frame`.
     OnPlane {
@@ -169,6 +169,7 @@ pub enum Curve3 {
     Circle(Circle3),
     Arc(Arc3),
     Ellipse(Ellipse3),
+    Nurbs(crate::nurbs::NurbsCurve3),
 }
 
 impl Curve3 {
@@ -191,6 +192,7 @@ impl Curve3 {
             Curve3::Circle(c) => c.eval(t),
             Curve3::Arc(c) => c.eval(t),
             Curve3::Ellipse(c) => c.eval(t),
+            Curve3::Nurbs(c) => c.eval(t),
         }
     }
 
@@ -201,6 +203,7 @@ impl Curve3 {
             Curve3::Circle(c) => c.deriv(t),
             Curve3::Arc(c) => c.deriv(t),
             Curve3::Ellipse(c) => c.deriv(t),
+            Curve3::Nurbs(c) => c.deriv(t),
         }
     }
 
@@ -211,6 +214,7 @@ impl Curve3 {
             Curve3::Circle(c) => c.deriv2(t),
             Curve3::Arc(c) => c.deriv2(t),
             Curve3::Ellipse(c) => c.deriv2(t),
+            Curve3::Nurbs(c) => c.deriv2(t),
         }
     }
 
@@ -226,6 +230,10 @@ impl Curve3 {
                 start: c.start_angle,
                 end: c.start_angle + c.sweep,
             },
+            Curve3::Nurbs(c) => {
+                let (start, end) = c.param_range();
+                Domain::Bounded { start, end }
+            }
         }
     }
 
@@ -235,6 +243,7 @@ impl Curve3 {
             Curve3::Circle(_) | Curve3::Ellipse(_) => true,
             Curve3::Arc(c) => c.sweep.abs() == TAU,
             Curve3::Line(_) => false,
+            Curve3::Nurbs(c) => c.is_closed(),
         }
     }
 }
@@ -273,11 +282,11 @@ mod tests {
     fn place_unit_circle_on_principal_planes() {
         let c2 = Curve2::circle(Point2::ORIGIN, 1.0).unwrap();
 
-        let xy = place_on_plane(c2, Frame::world_xy());
+        let xy = place_on_plane(c2.clone(), Frame::world_xy());
         assert_p3(xy.eval(0.0), 1.0, 0.0, 0.0, 1e-12);
         assert_p3(xy.eval(FRAC_PI_2), 0.0, 1.0, 0.0, 1e-12);
 
-        let xz = place_on_plane(c2, Frame::world_xz());
+        let xz = place_on_plane(c2.clone(), Frame::world_xz());
         assert_p3(xz.eval(0.0), 1.0, 0.0, 0.0, 1e-12);
         assert_p3(xz.eval(FRAC_PI_2), 0.0, 0.0, 1.0, 1e-12);
 

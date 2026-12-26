@@ -31,6 +31,25 @@ pub fn transform_model(model: &Model, mat: Mat4) -> Result<Model, KernelError> {
 }
 
 fn transform_surface(s: &SurfaceRec, mat: Mat4) -> SurfaceRec {
+    if let SurfaceRec::Nurbs { .. } = s {
+        if let Some(ns) = s.as_nurbs() {
+            let net: Vec<Vec<Point3>> = ns
+                .control_points
+                .iter()
+                .map(|row| row.iter().copied().map(|p| mat.transform_point(p)).collect())
+                .collect();
+            if let Ok(out) = cad_geom_curves::NurbsSurface::new(
+                ns.degree_u,
+                ns.degree_v,
+                ns.knots_u,
+                ns.knots_v,
+                net,
+                Some(ns.weights),
+            ) {
+                return SurfaceRec::nurbs(out);
+            }
+        }
+    }
     let f = s.frame();
     let origin = mat.transform_point(f.origin);
     let x = mat.transform_vec(f.x_dir);
@@ -82,6 +101,13 @@ fn transform_curve(c: &CurveRec, mat: Mat4) -> CurveRec {
         } => {
             let f = transform_curve_frame(c, mat);
             CurveRec::ellipse(f, *x_radius, *y_radius)
+        }
+        CurveRec::Nurbs { .. } => {
+            if let Some(n) = c.as_nurbs() {
+                CurveRec::nurbs(&n.transform_points(|p| mat.transform_point(p)))
+            } else {
+                c.clone()
+            }
         }
     }
 }
