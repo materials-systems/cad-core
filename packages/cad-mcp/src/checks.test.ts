@@ -38,6 +38,7 @@ describe("operation check report", () => {
       "entities-outside-frame-drawing-area",
       "open-outlines",
       "dimension-value",
+      "tolerance-invalid",
       "duplicate-entities",
     ]);
     for (const r of created.checks.reports) {

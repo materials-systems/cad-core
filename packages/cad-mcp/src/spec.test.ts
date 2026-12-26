@@ -30,6 +30,8 @@ describe("help / spec grammar", () => {
     expect(HELP_TEXT).toContain("outOfSheet");
     expect(HELP_TEXT).toContain("overlaps");
     expect(HELP_TEXT).toContain("dimensionMismatch");
+    expect(HELP_TEXT).toContain("tolerance?");
+    expect(HELP_TEXT).toContain("tolerance-invalid");
     expect(HELP_TEXT).toContain("cad-mcp spec");
     expect(HELP_TEXT).toContain("create_drawing --name bracket");
     expect(HELP_TEXT).toContain("add_entities --json");

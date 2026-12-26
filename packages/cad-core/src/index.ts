@@ -78,7 +78,24 @@ export {
   type Locale,
 } from "./i18n";
 
-export type { CadDocument } from "./domain/types";
+export type {
+  CadDocument,
+  DimensionTolerance,
+} from "./domain/types";
+export type {
+  ToleranceTableLookup,
+  ToleranceTableProvider,
+  ToleranceTableResult,
+} from "./domain/dimensionTolerance";
+export {
+  FIT_DESIGNATION_RE,
+  formatDimensionDxfText,
+  formatTolerancePlain,
+  isValidTolerance,
+  normalizeDimensionTolerance,
+  parseToleranceFromDimensionText,
+  toleranceIssues,
+} from "./domain/dimensionTolerance";
 export type {
   CadMaterial,
   CadMaterialAssignment,

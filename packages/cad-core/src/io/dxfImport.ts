@@ -1,3 +1,4 @@
+import { parseToleranceFromDimensionText } from "../domain/dimensionTolerance";
 import { DEFAULT_LAYER_COLOR, addEntity, createDefaultDocument } from "../domain/document";
 import { newId } from "../domain/ids";
 import { DIM_OFFSET_MM } from "../domain/dimensionDraw";
@@ -745,13 +746,16 @@ function mapDimension(
   const measuredHeader = firstValue(rec, 42);
   void s;
   void measuredHeader;
+  const parsed = parseToleranceFromDimensionText(shown);
+  const shownText = parsed.shownText;
   return {
     ...base,
     type: "dimension",
     from: a,
     to: b,
     offset,
-    ...(shown && shown !== "<>" ? { shownText: shown } : {}),
+    ...(shownText && shownText !== "<>" ? { shownText } : {}),
+    ...(parsed.tolerance ? { tolerance: parsed.tolerance } : {}),
   };
 }
 

@@ -1,5 +1,6 @@
 import { entityBounds } from "./bounds";
 import { dimensionMeasuredMm } from "./dimensionDraw";
+import { toleranceIssues } from "./dimensionTolerance";
 import { loopsFromEntities } from "./regions";
 import { sheetExtentMm } from "./sheet";
 import { computeSheetFrame, normalizeSheetFrameStyle } from "./sheetFrame";
@@ -386,6 +387,29 @@ export function checkDimensionValues(doc: CadDocument): CheckReport {
   };
 }
 
+export function checkDimensionTolerances(doc: CadDocument): CheckReport {
+  const dims = entityList(doc).filter((e) => e.type === "dimension");
+  const findings: CheckFinding[] = [];
+  for (const e of dims) {
+    if (e.type !== "dimension") continue;
+    const issues = toleranceIssues(e.tolerance);
+    for (const issue of issues) {
+      findings.push({
+        id: `dim-tol-${issue.code}-${e.id}`,
+        severity: "error",
+        message: `Dimension ${e.id}: ${issue.message}`,
+        entityIds: [e.id],
+      });
+    }
+  }
+  return {
+    check: "tolerance-invalid",
+    title: "Dimension tolerance invalid",
+    lookedAt: `${dims.length} dimension entities (tolerance kind, numeric bounds, fit designation)`,
+    findings,
+  };
+}
+
 function q(v: number): number {
   return Math.round(v * 20) / 20;
 }
@@ -511,6 +535,7 @@ export function runDrawingChecks(doc: CadDocument): DrawingCheckResult {
       checkEntitiesOutsideFrame(doc),
       checkOpenOutlines(doc),
       checkDimensionValues(doc),
+      checkDimensionTolerances(doc),
       checkDuplicateEntities(doc),
     ],
   };

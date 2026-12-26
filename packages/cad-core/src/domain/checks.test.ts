@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkDimensionTolerances,
   checkDimensionValues,
   checkDuplicateEntities,
   checkEmptyTitleBlockFields,
@@ -218,7 +219,47 @@ describe("drawing checks", () => {
     );
   });
 
-  it("runDrawingChecks returns all six reports", () => {
+  it("flags inverted deviations, non-finite values, and invalid fit labels", () => {
+    let doc = createDefaultDocument("tol");
+    const layerId = doc.layers[0]!.id;
+    doc = addEntity(doc, {
+      id: "ok",
+      type: "dimension",
+      layerId,
+      from: { x: 0, y: 0 },
+      to: { x: 25, y: 0 },
+      offset: 10,
+      tolerance: { kind: "symmetric", value: 0.1 },
+    });
+    doc = addEntity(doc, {
+      id: "inv",
+      type: "dimension",
+      layerId,
+      from: { x: 0, y: 0 },
+      to: { x: 25, y: 0 },
+      offset: 17,
+      tolerance: { kind: "deviation", upper: 0.1, lower: 0.2 },
+    });
+    doc = addEntity(doc, {
+      id: "fit-bad",
+      type: "dimension",
+      layerId,
+      from: { x: 0, y: 0 },
+      to: { x: 10, y: 0 },
+      offset: 24,
+      tolerance: { kind: "fit", designation: "hello" },
+    });
+    const report = checkDimensionTolerances(doc);
+    expect(report.check).toBe("tolerance-invalid");
+    expect(report.lookedAt).toMatch(/3 dimension/);
+    expect(report.findings.some((f) => f.entityIds?.includes("inv"))).toBe(true);
+    expect(report.findings.some((f) => f.entityIds?.includes("fit-bad"))).toBe(
+      true,
+    );
+    expect(report.findings.some((f) => f.entityIds?.includes("ok"))).toBe(false);
+  });
+
+  it("runDrawingChecks returns all seven reports", () => {
     const result = runDrawingChecks(createDefaultDocument("all"));
     expect(result.reports.map((r) => r.check)).toEqual([
       "empty-title-block-fields",
@@ -226,6 +267,7 @@ describe("drawing checks", () => {
       "entities-outside-frame-drawing-area",
       "open-outlines",
       "dimension-value",
+      "tolerance-invalid",
       "duplicate-entities",
     ]);
     for (const r of result.reports) {

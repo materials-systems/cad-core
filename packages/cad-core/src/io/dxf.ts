@@ -1,3 +1,4 @@
+import { formatDimensionDxfText } from "../domain/dimensionTolerance";
 import { visibleEntities } from "../domain/document";
 import { samplePill } from "../domain/ellipsePill";
 import { computeSheetFrame, normalizeSheetFrameStyle } from "../domain/sheetFrame";
@@ -165,7 +166,7 @@ export function documentToDxf(doc: CadDocument): string {
       const ny = dx / len;
       const dimX = e.from.x + nx * e.offset;
       const dimY = e.from.y + ny * e.offset;
-      const shown = e.shownText?.trim() ?? "";
+      const shown = formatDimensionDxfText(e.shownText, e.tolerance);
       push(
         lines,
         "0",

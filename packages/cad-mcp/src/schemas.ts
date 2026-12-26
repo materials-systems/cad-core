@@ -4,6 +4,53 @@ import type { EntityDraft, ExportFormat } from "./session.js";
 export const vec2 = z.object({ x: z.number(), y: z.number() });
 export const lineStyle = z.enum(["solid", "dashed", "center"]).optional();
 
+const finite = z.number().finite();
+
+export const dimensionTolerance = z
+  .discriminatedUnion("kind", [
+    z.object({ kind: z.literal("none") }),
+    z.object({ kind: z.literal("symmetric"), value: finite }),
+    z.object({ kind: z.literal("deviation"), upper: finite, lower: finite }),
+    z.object({ kind: z.literal("limits"), upper: finite, lower: finite }),
+    z.object({
+      kind: z.literal("fit"),
+      designation: z.string(),
+      upper: finite.optional(),
+      lower: finite.optional(),
+    }),
+  ])
+  .superRefine((val, ctx) => {
+    if (val.kind === "symmetric" && val.value < 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "symmetric value must be ≥ 0",
+        path: ["value"],
+      });
+    }
+    if (
+      (val.kind === "deviation" || val.kind === "limits") &&
+      val.lower > val.upper
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "upper must be ≥ lower",
+        path: ["upper"],
+      });
+    }
+    if (
+      val.kind === "fit" &&
+      val.upper !== undefined &&
+      val.lower !== undefined &&
+      val.lower > val.upper
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "upper must be ≥ lower",
+        path: ["upper"],
+      });
+    }
+  });
+
 export const entityDraft = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("line"),
@@ -57,6 +104,7 @@ export const entityDraft = z.discriminatedUnion("type", [
     to: vec2,
     offset: z.number().optional(),
     shownText: z.string().optional(),
+    tolerance: dimensionTolerance.optional(),
     layer: z.string().optional(),
   }),
   z.object({

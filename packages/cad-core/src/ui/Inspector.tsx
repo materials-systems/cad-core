@@ -35,7 +35,13 @@ import {
   entityAcceptsMaterial,
   resolveEntityMaterial,
 } from "../domain/materials";
-import type { CadConstraint, CadEntity, LineStyle, Unit } from "../domain/types";
+import type {
+  CadConstraint,
+  CadEntity,
+  DimensionTolerance,
+  LineStyle,
+  Unit,
+} from "../domain/types";
 import { STROKE_WIDTH_PRESETS_MM } from "../domain/types";
 import { useMessages } from "../i18n";
 import { useCadStore } from "../store/cadStore";
@@ -149,6 +155,176 @@ function DimInput({
         }
       }}
     />
+  );
+}
+
+type ToleranceKind = DimensionTolerance["kind"] | "none";
+
+function toleranceKindOf(t: DimensionTolerance | undefined): ToleranceKind {
+  return t?.kind ?? "none";
+}
+
+function defaultTolerance(
+  kind: ToleranceKind,
+  measuredMm: number,
+): DimensionTolerance | undefined {
+  switch (kind) {
+    case "none":
+      return undefined;
+    case "symmetric":
+      return { kind: "symmetric", value: 0.1 };
+    case "deviation":
+      return { kind: "deviation", upper: 0.1, lower: -0.1 };
+    case "limits":
+      return {
+        kind: "limits",
+        upper: Math.round((measuredMm + 0.1) * 1000) / 1000,
+        lower: Math.round((measuredMm - 0.1) * 1000) / 1000,
+      };
+    case "fit":
+      return { kind: "fit", designation: "H7" };
+  }
+}
+
+function DimensionToleranceFields({
+  entity,
+  unit,
+}: {
+  entity: Extract<CadEntity, { type: "dimension" }>;
+  unit: Unit;
+}) {
+  const applyEntityUpdate = useCadStore((s) => s.applyEntityUpdate);
+  const msg = useMessages();
+  const kind = toleranceKindOf(entity.tolerance);
+  const measured = Math.hypot(
+    entity.to.x - entity.from.x,
+    entity.to.y - entity.from.y,
+  );
+
+  const setTolerance = (next: DimensionTolerance | undefined) => {
+    applyEntityUpdate({ ...entity, tolerance: next });
+  };
+
+  const commitNumber = (
+    field: "value" | "upper" | "lower",
+    parsed: number,
+  ): boolean => {
+    if (!Number.isFinite(parsed)) return false;
+    const current = entity.tolerance;
+    if (!current || current.kind === "none") return false;
+    if (current.kind === "symmetric" && field === "value") {
+      if (parsed < 0) return false;
+      setTolerance({ kind: "symmetric", value: parsed });
+      return true;
+    }
+    if (
+      (current.kind === "deviation" || current.kind === "limits") &&
+      (field === "upper" || field === "lower")
+    ) {
+      setTolerance({ ...current, [field]: parsed });
+      return true;
+    }
+    if (current.kind === "fit" && (field === "upper" || field === "lower")) {
+      setTolerance({
+        ...current,
+        upper: field === "upper" ? parsed : (current.upper ?? 0),
+        lower: field === "lower" ? parsed : (current.lower ?? 0),
+      });
+      return true;
+    }
+    return false;
+  };
+
+  return (
+    <div className="dimension-tolerance">
+      <PanelField label={msg.ui.tolerance} className="px-0">
+        <SelectNative
+          aria-label={msg.ui.tolerance}
+          value={kind}
+          onChange={(e) =>
+            setTolerance(defaultTolerance(e.target.value as ToleranceKind, measured))
+          }
+        >
+          <option value="none">{msg.ui.toleranceNone}</option>
+          <option value="symmetric">{msg.ui.toleranceSymmetric}</option>
+          <option value="deviation">{msg.ui.toleranceDeviation}</option>
+          <option value="limits">{msg.ui.toleranceLimits}</option>
+          <option value="fit">{msg.ui.toleranceFit}</option>
+        </SelectNative>
+      </PanelField>
+      {kind === "symmetric" && entity.tolerance?.kind === "symmetric" && (
+        <PanelField label={msg.ui.toleranceValue} className="px-0">
+          <DimInput
+            value={entity.tolerance.value}
+            kind="length"
+            unit={unit}
+            aria-label={msg.ui.toleranceValue}
+            onCommit={(parsed) => commitNumber("value", parsed)}
+          />
+        </PanelField>
+      )}
+      {(kind === "deviation" || kind === "limits") &&
+        (entity.tolerance?.kind === "deviation" ||
+          entity.tolerance?.kind === "limits") && (
+          <div className="inspector-pair">
+            <PanelField label={msg.ui.toleranceUpper} className="px-0">
+              <DimInput
+                value={entity.tolerance.upper}
+                kind={kind === "limits" ? "length" : "signed"}
+                unit={unit}
+                aria-label={msg.ui.toleranceUpper}
+                onCommit={(parsed) => commitNumber("upper", parsed)}
+              />
+            </PanelField>
+            <PanelField label={msg.ui.toleranceLower} className="px-0">
+              <DimInput
+                value={entity.tolerance.lower}
+                kind={kind === "limits" ? "length" : "signed"}
+                unit={unit}
+                aria-label={msg.ui.toleranceLower}
+                onCommit={(parsed) => commitNumber("lower", parsed)}
+              />
+            </PanelField>
+          </div>
+        )}
+      {kind === "fit" && entity.tolerance?.kind === "fit" && (
+        <>
+          <PanelField label={msg.ui.toleranceDesignation} className="px-0">
+            <Input
+              aria-label={msg.ui.toleranceDesignation}
+              value={entity.tolerance.designation}
+              onChange={(ev) =>
+                setTolerance({
+                  ...entity.tolerance!,
+                  kind: "fit",
+                  designation: ev.target.value,
+                })
+              }
+            />
+          </PanelField>
+          <div className="inspector-pair">
+            <PanelField label={msg.ui.toleranceUpper} className="px-0">
+              <DimInput
+                value={entity.tolerance.upper ?? 0}
+                kind="signed"
+                unit={unit}
+                aria-label={msg.ui.toleranceUpper}
+                onCommit={(parsed) => commitNumber("upper", parsed)}
+              />
+            </PanelField>
+            <PanelField label={msg.ui.toleranceLower} className="px-0">
+              <DimInput
+                value={entity.tolerance.lower ?? 0}
+                kind="signed"
+                unit={unit}
+                aria-label={msg.ui.toleranceLower}
+                onCommit={(parsed) => commitNumber("lower", parsed)}
+              />
+            </PanelField>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -707,6 +883,9 @@ export function Inspector() {
               <pre>
                 {`${e.shownText} (measured ${Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y).toFixed(2)} mm)`}
               </pre>
+            ) : null}
+            {e!.type === "dimension" ? (
+              <DimensionToleranceFields entity={e} unit={doc.unit} />
             ) : null}
             {e!.type === "polyline" && (
               <pre>

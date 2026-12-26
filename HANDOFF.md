@@ -1,5 +1,67 @@
 # HANDOFF
 
+## Dimension tolerances and fits (this PR)
+
+### Goal
+
+Let a user and the headless `@materialssystems/cad-mcp` package attach an
+optional size tolerance to any existing linear dimension, then render and
+export it. ISO 7200 / ISO 5457 stay untouched. GD&T feature-control frames
+are out of scope. Review-only PR; do not merge, publish, or deploy.
+
+### Done so far
+
+- **Model** — optional `tolerance` on `DimensionEntity`: `none` (omitted
+  default), `symmetric` (±t), `deviation` (upper/lower), `limits` (max/min
+  sizes), `fit` (user-entered class such as `H7` / `H7/g6`, optional numeric
+  deviations in brackets). Validation: finite numbers, upper ≥ lower, fit
+  label `/^[A-Za-z]{1,2}\d{1,2}(\/[A-Za-z]{1,2}\d{1,2})?$/`. No document
+  version bump; old JSON round-trips with identical rendering.
+- **Licensing** — no ISO 286 fundamental-deviation or IT-grade tables.
+  Fit codes and numeric deviations are user-entered. Exported type-only
+  `ToleranceTableProvider` is the extension point for a licensed table.
+- **Rendering** — ISO 129-1: ± on the same baseline; deviations/limits as
+  smaller stacked figures (0.7 × nominal height) in the 2D canvas, SVG, and
+  PDF (PDF reuses SVG).
+- **DXF** — group 1 override uses `%%p` and `\Supper^lower;`. Import maps
+  recognisable ± / stacked / fit text back to `tolerance`; other overrides
+  stay `shownText`.
+- **UI** — Inspector tolerance type select + fields; en / de / sv / fi / fr.
+- **Checks** — `tolerance-invalid` in `runDrawingChecks`.
+- **cad-mcp** — dimension draft `tolerance` param, schema validation, help/spec
+  grammar, SKILL.md. Core stays host-neutral.
+
+### Files that matter
+
+- `packages/cad-core/src/domain/types.ts` (`DimensionTolerance`)
+- `packages/cad-core/src/domain/dimensionTolerance.ts` (+ `.test.ts`)
+- `packages/cad-core/src/domain/dimensionDraw.ts`, `checks.ts`
+- `packages/cad-core/src/viewport/CadCanvas.tsx`
+- `packages/cad-core/src/io/svg.ts`, `dxf.ts`, `dxfImport.ts`
+- `packages/cad-core/src/ui/Inspector.tsx`, `src/i18n/messages.ts`
+- `packages/cad-core/README.md`
+- `packages/cad-mcp/src/schemas.ts`, `session.ts`, `spec.ts`, `SKILL.md`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. GD&T feature control frames (ISO 1101) as a later, separate slice — not
+   folded into this tolerance field.
+2. Licensed ISO 286 table provider: implement `ToleranceTableProvider` from
+   an allowed source and optionally fill fit deviations from designation +
+   nominal size.
+
+### Open questions
+
+- Should a fit class with user numbers stack the deviations (ISO-like) or
+  keep them as `[+0.021/−0.000]` on one line in every exporter?
+- DXF DIMENSION also has DIMTOL / DIMTP / DIMTM (groups 71/47/48). This
+  slice only writes the text override. Worth emitting those codes later?
+- Radial/diameter and angular dimensions are still the same linear
+  `dimension` entity. When those kinds exist, reuse this `tolerance` field.
+
+---
+
 ## Sidebar tab overflow + BOM React #310 crash (this PR)
 
 ### Goal

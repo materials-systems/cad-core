@@ -2,8 +2,14 @@ import { samplePolylineVertices } from "../domain/bulge";
 import {
   arrowHead,
   dimensionLabelAngle,
+  dimensionLabelForEntity,
   dimensionLayout,
 } from "../domain/dimensionDraw";
+import {
+  DIM_TEXT_HEIGHT_MM,
+  DIM_TOLERANCE_TEXT_SCALE,
+  type DimLabelPieces,
+} from "../domain/dimensionTolerance";
 import { visibleEntities } from "../domain/document";
 import { samplePill } from "../domain/ellipsePill";
 import { sheetExtentMm, titleBlockRect } from "../domain/sheet";
@@ -105,7 +111,12 @@ export function documentToSvg(doc: CadDocument): string {
         `<line x1="${layout.dimA.x}" y1="${-layout.dimA.y}" x2="${layout.dimB.x}" y2="${-layout.dimB.y}" stroke="${stroke}" stroke-width="${sw}" />`,
         `<path d="${svgArrowPath(layout.dimA, -layout.ux, -layout.uy)}" fill="${stroke}" stroke="none" />`,
         `<path d="${svgArrowPath(layout.dimB, layout.ux, layout.uy)}" fill="${stroke}" stroke="none" />`,
-        `<text x="${layout.mid.x}" y="${-layout.mid.y}" font-size="3" fill="${stroke}" text-anchor="middle" dominant-baseline="text-after-edge" transform="rotate(${angDeg} ${layout.mid.x} ${-layout.mid.y})">${layout.label}</text>`,
+        dimensionLabelToSvg(
+          layout.mid,
+          angDeg,
+          stroke,
+          dimensionLabelForEntity(e),
+        ),
       );
     } else if (e.type === "polyline" && e.vertices.length >= 2) {
       const samples = samplePolylineVertices(e.vertices, e.closed, 48);
@@ -186,6 +197,61 @@ export function documentToSvg(doc: CadDocument): string {
   </g>
 </svg>
 `;
+}
+
+function approxTextWidthMm(text: string, heightMm: number): number {
+  return text.length * heightMm * 0.55;
+}
+
+function svgNum(n: number): string {
+  const r = Math.round(n * 1000) / 1000;
+  return String(r);
+}
+
+/** ISO 129-1: nominal on the main baseline; deviations/limits as smaller stacked figures. */
+export function dimensionLabelToSvg(
+  mid: Vec2,
+  angDeg: number,
+  stroke: string,
+  pieces: DimLabelPieces,
+): string {
+  const x = mid.x;
+  const y = -mid.y;
+  const h = DIM_TEXT_HEIGHT_MM;
+  if (!pieces.stack) {
+    return `<text x="${x}" y="${y}" font-size="${h}" fill="${stroke}" text-anchor="middle" dominant-baseline="text-after-edge" transform="rotate(${angDeg} ${x} ${y})">${pieces.line}</text>`;
+  }
+  const th = h * DIM_TOLERANCE_TEXT_SCALE;
+  const { prefix, upper, lower, suffix } = pieces.stack;
+  const prefixW = approxTextWidthMm(prefix, h);
+  const stackW = Math.max(
+    approxTextWidthMm(upper, th),
+    approxTextWidthMm(lower, th),
+  );
+  const suffixW = approxTextWidthMm(suffix, h);
+  const gap = 0.35;
+  const total =
+    prefixW + gap + stackW + (suffix.length > 0 ? gap + suffixW : 0);
+  const left = -total / 2;
+  const stackX = left + prefixW + gap;
+  const suffixX = stackX + stackW + (suffix.length > 0 ? gap : 0);
+  const dy = th * 0.55;
+  const texts: string[] = [];
+  if (prefix) {
+    texts.push(
+      `<text x="${svgNum(left)}" y="0" font-size="${svgNum(h)}" fill="${stroke}" text-anchor="start" dominant-baseline="text-after-edge">${escapeXml(prefix)}</text>`,
+    );
+  }
+  texts.push(
+    `<text x="${svgNum(stackX)}" y="${svgNum(-dy)}" font-size="${svgNum(th)}" fill="${stroke}" text-anchor="start" dominant-baseline="text-after-edge">${escapeXml(upper)}</text>`,
+    `<text x="${svgNum(stackX)}" y="${svgNum(dy)}" font-size="${svgNum(th)}" fill="${stroke}" text-anchor="start" dominant-baseline="text-after-edge">${escapeXml(lower)}</text>`,
+  );
+  if (suffix) {
+    texts.push(
+      `<text x="${svgNum(suffixX)}" y="0" font-size="${svgNum(h)}" fill="${stroke}" text-anchor="start" dominant-baseline="text-after-edge">${escapeXml(suffix)}</text>`,
+    );
+  }
+  return `<g transform="translate(${svgNum(x)} ${svgNum(y)}) rotate(${svgNum(angDeg)})">${texts.join("")}</g>`;
 }
 
 function escapeXml(s: string): string {

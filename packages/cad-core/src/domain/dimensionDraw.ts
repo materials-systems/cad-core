@@ -1,7 +1,21 @@
-import type { CadEntity, DimensionEntity, Vec2 } from "./types";
+import {
+  dimensionLabelPieces,
+  type DimLabelPieces,
+} from "./dimensionTolerance";
+import type {
+  CadEntity,
+  DimensionEntity,
+  DimensionTolerance,
+  Vec2,
+} from "./types";
 
 /** DIN EN ISO 129-1 default offset from measured geometry (mm). */
 export const DIM_OFFSET_MM = 10;
+
+/** Screen-space dimension figure size used on the 2D canvas. */
+export const DIM_CANVAS_FONT_PX = 11;
+export const DIM_CANVAS_FONT_FAMILY =
+  "ui-monospace, SFMono-Regular, Menlo, monospace";
 
 /** Spacing between stacked dimension lines that share geometry (mm). */
 export const DIM_STACK_MM = 7;
@@ -119,6 +133,26 @@ export function dimensionShownLabel(
   const t = shownText?.trim();
   if (t && t !== "<>") return t;
   return `${dimensionMeasuredMm(from, to).toFixed(2)} mm`;
+}
+
+/** Nominal plus optional ISO 129-1 tolerance figures for canvas / SVG / PDF. */
+export function dimensionLabelForEntity(e: DimensionEntity): DimLabelPieces {
+  return dimensionLabelPieces(
+    dimensionShownLabel(e.from, e.to, e.shownText),
+    e.tolerance,
+  );
+}
+
+export function dimensionLabelForPoints(
+  from: Vec2,
+  to: Vec2,
+  shownText?: string,
+  tolerance?: DimensionTolerance,
+): DimLabelPieces {
+  return dimensionLabelPieces(
+    dimensionShownLabel(from, to, shownText),
+    tolerance,
+  );
 }
 
 export function dimensionLayout(

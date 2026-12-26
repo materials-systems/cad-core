@@ -40,10 +40,17 @@ import {
 import { rebuildFeatureSolids } from "../viewports/rebuildFeatures";
 import {
   arrowHead,
+  DIM_CANVAS_FONT_FAMILY,
+  DIM_CANVAS_FONT_PX,
   DIM_OFFSET_MM,
   dimensionLabelAngle,
+  dimensionLabelForEntity,
   dimensionLayout,
 } from "../domain/dimensionDraw";
+import {
+  DIM_TOLERANCE_TEXT_SCALE,
+  type DimLabelPieces,
+} from "../domain/dimensionTolerance";
 import { constraintAnchor } from "../domain/constraints";
 import { drawSheetFrame } from "./sheetFrameDraw";
 import { drawTitleBlock } from "./titleBlockDraw";
@@ -99,6 +106,50 @@ import {
 /** Keep label parallel to the dim line and upright on screen (Y-down). */
 function screenDimLabelAngle(sa: Vec2, sb: Vec2): number {
   return dimensionLabelAngle(sb.x - sa.x, sb.y - sa.y);
+}
+
+const DIM_FONT = `${DIM_CANVAS_FONT_PX}px ${DIM_CANVAS_FONT_FAMILY}`;
+const DIM_TOL_FONT = `${Math.round(DIM_CANVAS_FONT_PX * DIM_TOLERANCE_TEXT_SCALE)}px ${DIM_CANVAS_FONT_FAMILY}`;
+
+/** ISO 129-1: nominal on the main baseline; stacked figures at 0.7 × height. */
+function paintDimensionLabel(
+  ctx: CanvasRenderingContext2D,
+  pieces: DimLabelPieces,
+): void {
+  ctx.font = DIM_FONT;
+  if (!pieces.stack) {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(pieces.line, 0, -3);
+    return;
+  }
+  const tolPx = Math.round(DIM_CANVAS_FONT_PX * DIM_TOLERANCE_TEXT_SCALE);
+  const { prefix, upper, lower, suffix } = pieces.stack;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "bottom";
+  const prefixW = prefix ? ctx.measureText(prefix).width : 0;
+  ctx.font = DIM_TOL_FONT;
+  const stackW = Math.max(
+    ctx.measureText(upper).width,
+    ctx.measureText(lower).width,
+  );
+  ctx.font = DIM_FONT;
+  const suffixW = suffix ? ctx.measureText(suffix).width : 0;
+  const gap = 2;
+  const total =
+    prefixW + gap + stackW + (suffix.length > 0 ? gap + suffixW : 0);
+  let x = -total / 2;
+  const baseY = -3;
+  if (prefix) ctx.fillText(prefix, x, baseY);
+  x += prefixW + gap;
+  ctx.font = DIM_TOL_FONT;
+  ctx.fillText(upper, x, baseY - tolPx * 0.15);
+  ctx.fillText(lower, x, baseY + tolPx * 0.85);
+  if (suffix) {
+    x += stackW + gap;
+    ctx.font = DIM_FONT;
+    ctx.fillText(suffix, x, baseY);
+  }
 }
 
 type SelectGesture =
@@ -575,11 +626,10 @@ export function CadCanvas() {
         ctx.setLineDash([]);
         ctx.translate(mid.x, mid.y);
         ctx.rotate(screenDimLabelAngle(sa, sb));
-        ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "bottom";
         ctx.fillStyle = "#0b5fff";
-        ctx.fillText(layout.label, 0, -3);
+        paintDimensionLabel(ctx, {
+          line: layout.label,
+        });
         ctx.restore();
       } else if (
         (draft.kind === "move" ||
@@ -2566,10 +2616,7 @@ function strokeEntity(
     ctx.save();
     ctx.translate(mid.x, mid.y);
     ctx.rotate(screenDimLabelAngle(sa, sb));
-    ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    ctx.fillText(layout.label, 0, -3);
+    paintDimensionLabel(ctx, dimensionLabelForEntity(e));
     ctx.restore();
   } else if (e.type === "polyline") {
     if (e.vertices.length >= 2) {

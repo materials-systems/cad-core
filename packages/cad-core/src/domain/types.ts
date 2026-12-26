@@ -139,6 +139,28 @@ export type PillEntity = EntityBase & {
   height: number;
 };
 
+/**
+ * Optional size tolerance on a dimension (ISO 129-1 presentation).
+ * Omitted / `none` is the default so existing documents render unchanged.
+ *
+ * Fit designations are user-entered labels. This package does not ship
+ * ISO 286 fundamental-deviation or IT-grade tables (those need a licensed
+ * source). Hosts may implement `ToleranceTableProvider` later.
+ */
+export type DimensionTolerance =
+  | { kind: "none" }
+  | { kind: "symmetric"; value: number }
+  | { kind: "deviation"; upper: number; lower: number }
+  | { kind: "limits"; upper: number; lower: number }
+  | {
+      kind: "fit";
+      /** Hole/shaft class, e.g. `H7`, `g6`, `H7/g6`. */
+      designation: string;
+      /** Optional user-entered deviations shown in brackets. */
+      upper?: number;
+      lower?: number;
+    };
+
 export type DimensionEntity = EntityBase & {
   type: "dimension";
   from: Vec2;
@@ -153,6 +175,11 @@ export type DimensionEntity = EntityBase & {
    * When omitted, empty, or `<>`, the shown value is the measured length.
    */
   shownText?: string;
+  /**
+   * Optional tolerance drawn next to the dimension value.
+   * Missing means none (legacy documents).
+   */
+  tolerance?: DimensionTolerance;
 };
 
 /** Drafting text (height in model mm). */
