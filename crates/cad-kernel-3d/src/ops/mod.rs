@@ -1,5 +1,5 @@
-//! Solid operations (Phase 2): extrude/revolve with analytic cylinders,
-//! cones, spheres and tori; planar and cylindrical direct edits.
+//! Solid operations (Phase 3): extrude/revolve with analytic cylinders,
+//! general B-rep booleans, imprint / cut / split-body.
 
 pub mod analytic;
 pub mod boolean;
@@ -23,7 +23,11 @@ use crate::math::Mat4;
 use crate::mesh::{tessellate, MeshBuffers, TessellateOptions};
 use crate::topo::Model;
 
-pub use boolean::{boolean_from_input, boolean_models, BooleanInput};
+pub use boolean::{
+    boolean_from_input, boolean_models, boolean_models_opts, cut_from_input, imprint_body,
+    imprint_curve, imprint_from_input, split_body_from_input, split_by_plane, BooleanInput,
+    BooleanOptions, CutInput, ImprintInput, SplitBodyInput,
+};
 pub use check::{geometry_check, GeometryCheckReport};
 pub use edit::{
     face_frame, move_edge, move_face, offset_face, EditResult, IdMap, MoveEdgeInput, MoveFaceInput,
@@ -35,8 +39,8 @@ pub use profile::{PolyLoop, PolyProfile, PolyProfileDto};
 pub use revolve::{revolve, revolve_from_input, RevolveInput};
 pub use transform::{circular_pattern, linear_pattern, mirror_model, transform_model};
 
-/// Phase identifier. Phase 2 implements analytic circles/cylinders.
-pub const PHASE: u32 = 2;
+/// Phase identifier. Phase 3 implements general B-rep booleans.
+pub const PHASE: u32 = 3;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", content = "args", rename_all = "snake_case")]
@@ -66,6 +70,9 @@ pub enum Request {
         axis_direction: [f64; 3],
     },
     Boolean(BooleanInput),
+    Imprint(ImprintInput),
+    SplitBody(SplitBodyInput),
+    Cut(CutInput),
     OffsetFace(OffsetFaceInput),
     MoveFace(MoveFaceInput),
     MoveEdge(MoveEdgeInput),
@@ -160,6 +167,15 @@ pub fn eval(req: Request) -> Result<Response, KernelError> {
         }),
         Request::Boolean(input) => Ok(Response::Model {
             model: boolean_from_input(&input)?,
+        }),
+        Request::Imprint(input) => Ok(Response::Model {
+            model: imprint_from_input(&input)?,
+        }),
+        Request::SplitBody(input) => Ok(Response::Model {
+            model: split_body_from_input(&input)?,
+        }),
+        Request::Cut(input) => Ok(Response::Model {
+            model: cut_from_input(&input)?,
         }),
         Request::OffsetFace(input) => Ok(Response::Edit(offset_face(
             &input.model,

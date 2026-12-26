@@ -259,6 +259,11 @@ impl ModelBuilder {
         Ok(self.model)
     }
 
+    /// Consume after `link_mates` without creating shells (boolean rebuild).
+    pub fn take_model(self) -> Model {
+        self.model
+    }
+
     pub fn finish_sheet(mut self) -> Result<Model, KernelError> {
         self.link_mates()?;
         let faces: Vec<FaceId> = (0..self.model.faces.len() as u32).map(FaceId).collect();
@@ -290,11 +295,11 @@ pub(crate) fn ensure_positive_volume(model: &mut Model) -> Result<(), KernelErro
             f.y_dir = -f.y_dir;
             f.z_dir = -f.z_dir;
             *s = SurfaceRec::from_frame(f);
-        } else if let Some(face) = model.faces.iter_mut().find(|f| {
-            f.surface
-                .map(|sid| sid.0 as usize == i)
-                .unwrap_or(false)
-        }) {
+        } else if let Some(face) = model
+            .faces
+            .iter_mut()
+            .find(|f| f.surface.map(|sid| sid.0 as usize == i).unwrap_or(false))
+        {
             face.reversed = !face.reversed;
         }
     }

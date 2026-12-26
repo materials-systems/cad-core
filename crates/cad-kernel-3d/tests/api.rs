@@ -1,17 +1,17 @@
-//! Version / capability API (Phase 2 operations list).
+//! Version / capability API (Phase 3 operations list).
 
 use cad_kernel_3d::{capabilities, version, API_VERSION};
 
 #[test]
-fn reports_api_version_two() {
+fn reports_api_version_three() {
     let v = version();
     assert_eq!(v.api, API_VERSION);
-    assert_eq!(v.api, 2);
+    assert_eq!(v.api, 3);
     assert_eq!(v.crate_version, env!("CARGO_PKG_VERSION"));
 }
 
 #[test]
-fn reports_phase_2_operations() {
+fn reports_phase_3_operations() {
     let caps = capabilities();
     for op in [
         "extrude",
@@ -21,6 +21,9 @@ fn reports_phase_2_operations() {
         "linear_pattern",
         "circular_pattern",
         "boolean",
+        "imprint",
+        "split_body",
+        "cut",
         "offset_face",
         "move_face",
         "move_edge",

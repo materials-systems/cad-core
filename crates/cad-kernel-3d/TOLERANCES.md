@@ -57,13 +57,21 @@ do not subdivide further:
 ## Predicates vs distances
 
 Geometric **decisions** (orientation, in/out, intersection classification)
-must use robust predicates in later phases, not raw float comparisons.
-Phase 0 ships only `orient2d_naive` / `orient3d_naive` (plain `f64`
-determinants) for math tests. They are **not** to be used to decide
-topology.
+use robust predicates, not raw float comparisons.
+
+| Name | Value | Use |
+|---|---|---|
+| `PRED_SCALE_2D` | `1e12` | Exact `i128` 2D orientation grid (1 unit = `1e-12` mm). |
+| `PRED_SCALE_3D` | `1e6` | Exact `i128` 3D orientation grid (1 unit = `MODEL_TOL_MM`). |
+
+`math::predicates::orient2d` / `orient3d` apply an f64 filter
+(Shewchuk `ccwerrboundA` / `o3derrboundA`) then the integer determinant.
+`orient2d_naive` / `orient3d_naive` remain for non-topology math tests only.
 
 Plain tolerances apply to **distances** (how far, how thick), not to
-“which side of a plane is this point”.
+“which side of a plane is this point”. Boolean classification samples a
+neighborhood along the face normal (`MODEL_TOL_MM * 200`) so intersection
+curves are not mis-tagged `On`.
 
 ## Snapping
 

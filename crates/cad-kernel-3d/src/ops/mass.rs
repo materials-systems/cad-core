@@ -89,15 +89,13 @@ fn face_flux(model: &Model, face: FaceId) -> Result<(f64, f64), KernelError> {
     let sign = if f.reversed { -1.0 } else { 1.0 };
     match rec {
         SurfaceRec::Plane { .. } => planar_flux(model, face, sign),
-        SurfaceRec::Cylinder { radius, .. } => cylinder_flux(model, face, *radius, rec.frame(), sign),
+        SurfaceRec::Cylinder { radius, .. } => {
+            cylinder_flux(model, face, *radius, rec.frame(), sign)
+        }
         SurfaceRec::Cone {
-            radius,
-            semi_angle,
-            ..
+            radius, semi_angle, ..
         } => cone_flux(model, face, *radius, *semi_angle, rec.frame(), sign),
-        SurfaceRec::Sphere {
-            center, radius, ..
-        } => sphere_flux(
+        SurfaceRec::Sphere { center, radius, .. } => sphere_flux(
             model,
             face,
             Point3::new(center[0], center[1], center[2]),
@@ -109,14 +107,7 @@ fn face_flux(model: &Model, face: FaceId) -> Result<(f64, f64), KernelError> {
             major_radius,
             minor_radius,
             ..
-        } => torus_flux(
-            model,
-            face,
-            rec.frame(),
-            *major_radius,
-            *minor_radius,
-            sign,
-        ),
+        } => torus_flux(model, face, rec.frame(), *major_radius, *minor_radius, sign),
     }
 }
 
@@ -173,9 +164,7 @@ fn loop_area_2d(
                     area += 0.5 * radius * radius * (sweep - sweep.sin());
                 }
                 CurveRec::Ellipse {
-                    x_radius,
-                    y_radius,
-                    ..
+                    x_radius, y_radius, ..
                 } => {
                     let sweep = t1 - t0;
                     area += 0.5 * x_radius * y_radius * (sweep - sweep.sin());
@@ -198,7 +187,7 @@ fn endpoint(model: &Model, e: &crate::topo::Edge, at_start: bool) -> Result<Poin
         .ok_or_else(|| KernelError::invalid_input("missing vertex"))
 }
 
-fn cylinder_domain(
+pub(crate) fn cylinder_domain(
     model: &Model,
     face: FaceId,
     frame: cad_geom_curves::Frame,
@@ -603,7 +592,15 @@ fn planar_triangles(
     Ok(out)
 }
 
-fn uv_grid_tris<F>(eval: F, u0: f64, u1: f64, v0: f64, v1: f64, nu: usize, nv: usize) -> Vec<[Point3; 3]>
+fn uv_grid_tris<F>(
+    eval: F,
+    u0: f64,
+    u1: f64,
+    v0: f64,
+    v1: f64,
+    nu: usize,
+    nv: usize,
+) -> Vec<[Point3; 3]>
 where
     F: Fn(f64, f64) -> Point3,
 {

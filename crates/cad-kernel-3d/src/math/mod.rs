@@ -1,14 +1,16 @@
-//! Vectors, matrices, frames, and (for now naive) predicates.
+//! Vectors, matrices, frames, and geometric predicates.
 //!
 //! Point/vector/frame types live in `cad-geom-curves` so sketches and solid
 //! edges share one definition. This module re-exports them and adds Mat4 plus
-//! named comparison helpers. Robust adaptive predicates are a later phase;
-//! see `TOLERANCES.md`.
+//! named comparison helpers. Phase 3 booleans use filtered `orient2d` /
+//! `orient3d` in `predicates` (see `TOLERANCES.md`).
 
 mod mat4;
+pub mod predicates;
 
 pub use cad_geom_curves::{Frame, Point2, Point3, Vec2, Vec3};
 pub use mat4::Mat4;
+pub use predicates::{orient2d, orient2d_sign, orient3d, orient3d_sign};
 
 /// Linear model tolerance, millimetres. See `TOLERANCES.md`.
 pub const MODEL_TOL_MM: f64 = 1e-6;

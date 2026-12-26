@@ -2,10 +2,10 @@
 
 3D CAD geometry kernel for cad-core (Apache-2.0), compiled to WASM.
 
-Phase 2: exact circles, arcs, cylinders, cones, spheres and tori on extrude
-and revolve; curved-face tessellation with chord/angle tolerance; analytic
-`offset_face` / `move_face` / `move_edge` on cylindrical faces. Planar Phase 1
-operations remain. General curved booleans, STEP, fillets and NURBS stay later.
+Phase 3: general B-rep booleans (`union` / `difference` / `intersection` /
+`xor`) on planar and analytic (cylinder/plane, cylinder/cylinder) solids,
+plus imprint, cut, and split-body. Phase 2 exact circles/cylinders remain.
+STEP, fillets and NURBS stay later.
 
 See `TOLERANCES.md` and `DECISIONS.md`.
 
