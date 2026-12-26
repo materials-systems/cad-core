@@ -1,6 +1,69 @@
 # HANDOFF
 
-## 3D Kernel Phase 2 (this PR)
+## 3D Kernel Phase 3 (this PR)
+
+### Goal
+
+Implement a general B-rep boolean solver in `crates/cad-kernel-3d` on top of
+merged Phase 0–2. Strictly Phase 3: `union` / `difference` / `intersection` /
+`xor` for faceted/planar solids and analytic curved faces (cylinder/plane,
+cylinder/cylinder), plus imprint, cut, and split-body. `keep_tools` and
+`new_body` options. Structured errors naming faces/edges — never a silent
+broken solid. Do not start Phase 4 STEP, Phase 5 fillets/shells, or Phase 6
+NURBS. Do not change `crates/cad-kernel` public WASM, 2D drafting, or OCCT as
+the default editor backend. Keep cad-core 100% Apache-2.0 and host-neutral.
+Review-only PR; do not merge, publish, or deploy.
+
+### Done so far
+
+- **General solver** — face–face intersection, 2D arrangement (open cuts +
+  closed hole punch), in/out/on classification with a neighborhood test and
+  filtered `orient2d`/`orient3d`, selection table, topology rebuild with
+  T-junction splitting. Coincident planar faces punch loops; unsupported
+  analytic pairs (e.g. cone–cylinder) return `ErrorCode::Unsupported` with
+  the involved face ids.
+- **Fast paths** — disjoint AABB (using curve-aware mass bbox so cylinders
+  are not treated as a single generator line), AABB boxes, same-direction
+  prisms including **z-slabs** for different heights, circular-profile
+  cylinders as prisms. Box − cylinder and coaxial tube volumes match
+  analytic `π r² h` references to the existing mass tolerance.
+- **Imprint / cut / split** — curve imprint splits faces; plane split/cut
+  of AABB boxes; sheet ∩ solid stays a sheet; solid ∪ sheet imprints.
+- **API** — `API_VERSION = 3`, capabilities add `imprint`, `split_body`,
+  `cut`. `BooleanOptions { keep_tools, new_body, feature_id }`. Editor still
+  uses OCCT. No npm publish.
+
+### Files that matter
+
+- `crates/cad-kernel-3d/src/ops/boolean/{mod,fast,solver,intersect,arrange2,classify,assemble,imprint}.rs`
+- `crates/cad-kernel-3d/src/math/predicates.rs`
+- `crates/cad-kernel-3d/src/{api,lib,wasm,ops/mod}.rs`
+- `crates/cad-kernel-3d/tests/{boolean,ops,api}.rs`
+- `crates/cad-kernel-3d/{DECISIONS,TOLERANCES,README}.md`
+- `packages/cad-core/src/kernel3d/pkg/` (committed WASM)
+- `packages/cad-core/src/kernel3d/kernel3d.test.ts`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Phase 4: STEP import/export. Then a comparison PR before switching any
+   editor boolean / imprint / `faceOffset` path off OCCT onto this kernel.
+2. Phase 5: fillets, chamfers, shells. Phase 6: NURBS booleans.
+
+### Open questions
+
+- Should a general (non-prism) boolean that would be non-manifold return
+  `NonManifold` (today) or try a bounded number of T-junction/selection
+  retries before failing?
+- Cone–cylinder and unequal-radius skew cylinders stay `Unsupported`. Is
+  a sampled intersection curve in Phase 3.1 acceptable, or wait for NURBS?
+- WASM `kernel3d_eval` still uses adjacent tagging `{ op, args }` because
+  `boolean` already has an `op` field. Keep that, or rename boolean kind
+  to `mode`?
+
+---
+
+## 3D Kernel Phase 2 (merged)
 
 ### Goal
 

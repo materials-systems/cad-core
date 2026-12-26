@@ -1,14 +1,14 @@
 //! Versioned kernel API: requests/results and error types.
 //!
-//! Phase 2 adds analytic circles/cylinders. Existing Phase 0/1 calls
-//! (`version`, `capabilities`) keep their meaning; the list is additive.
+//! Phase 3 adds general B-rep booleans, imprint, cut, and split-body.
+//! Existing Phase 0–2 calls keep their meaning; the list is additive.
 
 use serde::{Deserialize, Serialize};
 
-/// Kernel API version. `2` is Phase 2 (analytic circles/cylinders). Existing
+/// Kernel API version. `3` is Phase 3 (general booleans). Existing
 /// calls keep their meaning once a version is released; new calls are added
 /// additively.
-pub const API_VERSION: u32 = 2;
+pub const API_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KernelVersion {
@@ -108,7 +108,7 @@ pub fn version() -> KernelVersion {
     }
 }
 
-/// Operations this build supports. Phase 2: planar + analytic cylinders.
+/// Operations this build supports. Phase 3: planar + analytic + general booleans.
 pub fn capabilities() -> Vec<String> {
     [
         "extrude",
@@ -118,6 +118,9 @@ pub fn capabilities() -> Vec<String> {
         "linear_pattern",
         "circular_pattern",
         "boolean",
+        "imprint",
+        "split_body",
+        "cut",
         "offset_face",
         "move_face",
         "move_edge",
@@ -137,18 +140,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn version_is_phase_2() {
+    fn version_is_phase_3() {
         let v = version();
-        assert_eq!(v.api, 2);
+        assert_eq!(v.api, 3);
         assert_eq!(v.crate_version, "0.1.0");
     }
 
     #[test]
-    fn capabilities_list_phase_2_ops() {
+    fn capabilities_list_phase_3_ops() {
         let caps = capabilities();
         assert!(caps.contains(&"extrude".to_string()));
         assert!(caps.contains(&"revolve".to_string()));
         assert!(caps.contains(&"boolean".to_string()));
+        assert!(caps.contains(&"imprint".to_string()));
+        assert!(caps.contains(&"split_body".to_string()));
+        assert!(caps.contains(&"cut".to_string()));
         assert!(caps.contains(&"offset_face".to_string()));
         assert!(!caps
             .iter()

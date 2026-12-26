@@ -193,6 +193,29 @@ is `InvalidInput`. STEP is Phase 4.
 - **Fixtures.** `box-through-hole-d10` = 60×40×20 minus Ø10 through-hole
   (`48000 − 500π` mm³, 7 faces). Solid cylinder = 3 faces (OCCT match).
 
+## Phase 3 additions
+
+- **API_VERSION = 3.** Phase 0–2 calls keep their meaning. Capabilities add
+  `imprint`, `split_body`, `cut`.
+- **Booleans.** `union` / `difference` / `intersection` / `xor` with
+  `keep_tools` (append the tool body) and `new_body` (Split provenance on
+  rebuilt faces). Fast paths: disjoint (curve-aware bbox), AABB, same-direction
+  prisms with z-slabs, circular cylinders as prisms. General path: face–face
+  intersect → arrange → classify → select → assemble. Failure is
+  `BooleanFailed` / `NonManifold` / `Unsupported` with entity ids — never a
+  silent non-manifold solid.
+- **Analytic pairs.** Plane–plane, plane–cylinder, cylinder–cylinder
+  (parallel generators, or equal-radius intersecting axes). Cone–cylinder and
+  other missing pairs return `Unsupported` naming both faces.
+- **Imprint / cut / split-body.** Same pipeline. AABB plane split is a
+  special case. Sheet–solid: union imprints, intersect clips the sheet,
+  difference splits the solid or subtracts from the sheet.
+- **Predicates.** Filtered f64 + i128 quantized `orient2d` / `orient3d`
+  (`PRED_SCALE_2D = 1e12`, `PRED_SCALE_3D = 1e6`). See `TOLERANCES.md`.
+- **Still no truck / OCCT Rust / Plasticity.** Still no Cargo dep on
+  `cad-kernel`. Editor backend remains OCCT. STEP / fillets / NURBS stay
+  Phase 4+.
+
 ## WASM output
 
 - Script: `pnpm build:wasm3d`
@@ -206,9 +229,9 @@ is `InvalidInput`. STEP is Phase 4.
 
 ## API compatibility
 
-`API_VERSION = 2`. `kernel3d_capabilities()` lists the same operation names
-as Phase 1; extrude/revolve/edits now keep analytic circles and cylinders.
-Once a version is released, existing calls keep their meaning; new
+`API_VERSION = 3`. `kernel3d_capabilities()` lists Phase 2 operations plus
+`imprint`, `split_body`, `cut`. Extrude/revolve/edits keep their Phase 2
+meaning. Once a version is released, existing calls keep their meaning; new
 operations are added to the capability list.
 
 ## Layering

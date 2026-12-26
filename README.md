@@ -15,7 +15,7 @@ OCCT (via `occt-wasm`) remains LGPL-2.1; see [THIRD_PARTY_NOTICES](THIRD_PARTY_N
 | `apps/demo` | Minimal standalone app that uses only `cad-core` (local files, self-hosted fonts, no server) |
 | `crates/cad-kernel` | Rust 2D kernel (boolean / offset), compiled to WASM; the built output is committed in `packages/cad-core/src/kernel/pkg` |
 | `crates/cad-geom-curves` | Shared curve layer (lines, arcs, circles, ellipses, frames, tessellation) |
-| `crates/cad-kernel-3d` | Rust 3D B-rep kernel (Phase 2: analytic circles/cylinders); WASM output in `packages/cad-core/src/kernel3d/pkg`. The editor still uses OCCT as the default 3D backend. |
+| `crates/cad-kernel-3d` | Rust 3D B-rep kernel (Phase 3: general booleans, imprint, cut, split-body); WASM output in `packages/cad-core/src/kernel3d/pkg`. The editor still uses OCCT as the default 3D backend. |
 | `scripts/` | Boundary check that keeps the core free of host-specific branding and services |
 
 Install `@materialssystems/cad-core` from npm (ESM + `.d.ts` in `dist`).

@@ -1,8 +1,8 @@
 //! 3D CAD geometry kernel (B-rep), Apache-2.0.
 //!
-//! Phase 2: analytic circles/cylinders/cones/spheres/tori on extrude and
-//! revolve, curved-face tessellation, and analytic direct edits. General
-//! booleans between curved solids, STEP, fillets and NURBS stay later.
+//! Phase 3: general B-rep booleans (union/difference/intersection/xor),
+//! imprint, cut, and split-body on planar and analytic (cylinder/plane,
+//! cylinder/cylinder) solids. STEP, fillets and NURBS stay later.
 
 pub mod api;
 pub mod exchange;
@@ -21,10 +21,11 @@ pub use geom::{Curve2, Curve3, Frame, Point2, Point3, Surface, Vec2, Vec3};
 pub use math::{Mat4, ANGLE_TOL_RAD, MODEL_TOL_MM};
 pub use mesh::{tessellate, MeshBuffers, TessellateOptions};
 pub use ops::{
-    boolean_models, circular_pattern, extrude, extrude_from_input, face_frame, geometry_check,
-    linear_pattern, mass_properties, mirror_model, move_edge, move_face, offset_face, revolve,
-    transform_model, EditResult, ExtrudeExtent, GeometryCheckReport, IdMap, MassProperties,
-    PolyProfile, PHASE,
+    boolean_models, boolean_models_opts, circular_pattern, cut_from_input, extrude,
+    extrude_from_input, face_frame, geometry_check, imprint_body, imprint_curve, linear_pattern,
+    mass_properties, mirror_model, move_edge, move_face, offset_face, revolve, split_by_plane,
+    transform_model, BooleanOptions, CutInput, EditResult, ExtrudeExtent, GeometryCheckReport,
+    IdMap, ImprintInput, MassProperties, PolyProfile, SplitBodyInput, PHASE,
 };
 pub use topo::Model;
 pub use validate::{validate, ValidationReport};

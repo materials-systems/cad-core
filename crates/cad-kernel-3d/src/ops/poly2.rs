@@ -360,6 +360,7 @@ pub enum BoolOp {
     Union,
     Difference,
     Intersect,
+    Xor,
 }
 
 impl BoolOp {
@@ -368,6 +369,7 @@ impl BoolOp {
             "union" | "add" | "fuse" => Ok(Self::Union),
             "difference" | "subtract" | "cut" | "sub" => Ok(Self::Difference),
             "intersect" | "common" | "and" => Ok(Self::Intersect),
+            "xor" | "exclusive" | "exclusive_or" => Ok(Self::Xor),
             other => Err(KernelError::unsupported(format!(
                 "boolean op {other:?} is not supported"
             ))),
@@ -379,6 +381,7 @@ impl BoolOp {
             BoolOp::Union => OverlayRule::Union,
             BoolOp::Difference => OverlayRule::Difference,
             BoolOp::Intersect => OverlayRule::Intersect,
+            BoolOp::Xor => OverlayRule::Xor,
         }
     }
 }

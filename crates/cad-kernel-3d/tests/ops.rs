@@ -163,13 +163,19 @@ fn boolean_aabb_subtract_through_hole() {
 }
 
 #[test]
-fn boolean_unsupported_general() {
-    // Two boxes overlapping in a way that still is AABB-supported; use rotated.
+fn boolean_rotated_boxes_union_is_watertight() {
+    // Phase 3: general planar boolean, no longer Unsupported.
     let a = box_60_40_20();
     let rot = Mat4::rotation(Vec3::Z, 0.4);
     let b = transform_model(&a, rot).unwrap();
-    let err = boolean_models("union", &a, &b).unwrap_err();
-    assert_eq!(err.code, cad_kernel_3d::ErrorCode::Unsupported);
+    let u = boolean_models("union", &a, &b).unwrap();
+    let v = cad_kernel_3d::validate(&u);
+    assert!(v.ok, "validator: {:?}", v.errors);
+    let mass = mass_properties(&u).unwrap();
+    assert!(mass.volume > 48_000.0);
+    assert!(mass.volume < 96_000.0);
+    let chk = geometry_check(&u).unwrap();
+    assert!(chk.watertight, "open {:?}", chk.open_edges);
 }
 
 #[test]
