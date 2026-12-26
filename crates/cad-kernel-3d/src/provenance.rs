@@ -37,11 +37,33 @@ pub enum Cap {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FeatureRole {
-    Cap { which: Cap },
-    Side { profile_edge_id: String },
-    ProfileEdge { profile_edge_id: String },
-    ProfileEdgeTop { profile_edge_id: String },
-    LateralEdge { profile_vertex_id: String },
+    Cap {
+        which: Cap,
+    },
+    Side {
+        profile_edge_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        segment: Option<u32>,
+    },
+    ProfileEdge {
+        profile_edge_id: String,
+    },
+    ProfileEdgeTop {
+        profile_edge_id: String,
+    },
+    LateralEdge {
+        profile_vertex_id: String,
+    },
+    ProfileVertex {
+        profile_vertex_id: String,
+    },
+    ProfileVertexTop {
+        profile_vertex_id: String,
+    },
+    /// Start or end cap of a partial revolve.
+    SweepCap {
+        which: Cap,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,11 +108,27 @@ pub fn face_id_feature_cap(feature_id: &str, cap: Cap) -> EntityId {
 }
 
 pub fn face_id_feature_side(feature_id: &str, profile_edge_id: &str) -> EntityId {
-    EntityId(format!(
-        "f:feat/{}/side/{}",
-        escape_id_part(feature_id),
-        escape_id_part(profile_edge_id)
-    ))
+    face_id_feature_side_seg(feature_id, profile_edge_id, None)
+}
+
+pub fn face_id_feature_side_seg(
+    feature_id: &str,
+    profile_edge_id: &str,
+    segment: Option<u32>,
+) -> EntityId {
+    match segment {
+        Some(k) => EntityId(format!(
+            "f:feat/{}/side/{}/{}",
+            escape_id_part(feature_id),
+            escape_id_part(profile_edge_id),
+            k
+        )),
+        None => EntityId(format!(
+            "f:feat/{}/side/{}",
+            escape_id_part(feature_id),
+            escape_id_part(profile_edge_id)
+        )),
+    }
 }
 
 pub fn edge_id_feature_profile(feature_id: &str, profile_edge_id: &str) -> EntityId {
@@ -98,6 +136,46 @@ pub fn edge_id_feature_profile(feature_id: &str, profile_edge_id: &str) -> Entit
         "e:feat/{}/profile/{}",
         escape_id_part(feature_id),
         escape_id_part(profile_edge_id)
+    ))
+}
+
+pub fn edge_id_feature_profile_top(feature_id: &str, profile_edge_id: &str) -> EntityId {
+    EntityId(format!(
+        "e:feat/{}/profile_top/{}",
+        escape_id_part(feature_id),
+        escape_id_part(profile_edge_id)
+    ))
+}
+
+pub fn edge_id_feature_lateral(feature_id: &str, profile_vertex_id: &str) -> EntityId {
+    EntityId(format!(
+        "e:feat/{}/lateral/{}",
+        escape_id_part(feature_id),
+        escape_id_part(profile_vertex_id)
+    ))
+}
+
+pub fn vertex_id_feature_profile(feature_id: &str, profile_vertex_id: &str) -> EntityId {
+    EntityId(format!(
+        "v:feat/{}/profile/{}",
+        escape_id_part(feature_id),
+        escape_id_part(profile_vertex_id)
+    ))
+}
+
+pub fn vertex_id_feature_profile_top(feature_id: &str, profile_vertex_id: &str) -> EntityId {
+    EntityId(format!(
+        "v:feat/{}/profile_top/{}",
+        escape_id_part(feature_id),
+        escape_id_part(profile_vertex_id)
+    ))
+}
+
+pub fn edge_id_edit_moved(edit_id: &str, source_edge: &EntityId) -> EntityId {
+    EntityId(format!(
+        "e:edit/{}/moved/{}",
+        escape_id_part(edit_id),
+        escape_id_part(source_edge.as_str())
     ))
 }
 
@@ -148,9 +226,25 @@ impl Provenance {
             } => face_id_feature_cap(feature_id, *which),
             Provenance::Feature {
                 feature_id,
-                role: FeatureRole::Side { profile_edge_id },
+                role:
+                    FeatureRole::Side {
+                        profile_edge_id,
+                        segment,
+                    },
                 ..
-            } => face_id_feature_side(feature_id, profile_edge_id),
+            } => face_id_feature_side_seg(feature_id, profile_edge_id, *segment),
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::SweepCap { which },
+                ..
+            } => {
+                let feat = escape_id_part(feature_id);
+                let which = match which {
+                    Cap::Top => "end",
+                    Cap::Bottom => "start",
+                };
+                EntityId(format!("f:feat/{feat}/sweep/{which}"))
+            }
             Provenance::DirectEdit {
                 edit_id,
                 role: DirectEditRole::Offset { source_face },
@@ -178,6 +272,58 @@ impl Provenance {
             } => EntityId(format!("f:feat/{}/{:?}", escape_id_part(feature_id), role)),
             Provenance::DirectEdit { edit_id, .. } => {
                 EntityId(format!("f:edit/{}/moved", escape_id_part(edit_id)))
+            }
+        }
+    }
+
+    /// Derive a stable id for an edge from this provenance record.
+    pub fn edge_id(&self) -> EntityId {
+        match self {
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::ProfileEdge { profile_edge_id },
+                ..
+            } => edge_id_feature_profile(feature_id, profile_edge_id),
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::ProfileEdgeTop { profile_edge_id },
+                ..
+            } => edge_id_feature_profile_top(feature_id, profile_edge_id),
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::LateralEdge { profile_vertex_id },
+                ..
+            } => edge_id_feature_lateral(feature_id, profile_vertex_id),
+            Provenance::Feature {
+                feature_id, role, ..
+            } => EntityId(format!("e:feat/{}/{:?}", escape_id_part(feature_id), role)),
+            Provenance::DirectEdit {
+                edit_id, sources, ..
+            } => {
+                let src = sources.first().cloned().unwrap_or_default();
+                edge_id_edit_moved(edit_id, &EntityId(src))
+            }
+        }
+    }
+
+    /// Derive a stable id for a vertex from this provenance record.
+    pub fn vertex_id(&self) -> EntityId {
+        match self {
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::ProfileVertex { profile_vertex_id },
+                ..
+            } => vertex_id_feature_profile(feature_id, profile_vertex_id),
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::ProfileVertexTop { profile_vertex_id },
+                ..
+            } => vertex_id_feature_profile_top(feature_id, profile_vertex_id),
+            Provenance::Feature {
+                feature_id, role, ..
+            } => EntityId(format!("v:feat/{}/{:?}", escape_id_part(feature_id), role)),
+            Provenance::DirectEdit { edit_id, .. } => {
+                EntityId(format!("v:edit/{}/moved", escape_id_part(edit_id)))
             }
         }
     }
@@ -230,6 +376,7 @@ mod tests {
             source: Some("sketch:e3".into()),
             role: FeatureRole::Side {
                 profile_edge_id: "e3".into(),
+                segment: None,
             },
         };
         assert_eq!(p.face_id().as_str(), "f:feat/ex/side/e3");

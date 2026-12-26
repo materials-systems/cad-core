@@ -5,3 +5,9 @@ members = [
     "crates/cad-geom-curves",
     "crates/cad-kernel-3d",
 ]
+
+# Honours the per-crate `opt-level = "s"` / LTO intent (package-level
+# [profile.release] is ignored in a virtual workspace).
+[profile.release]
+opt-level = "s"
+lto = true

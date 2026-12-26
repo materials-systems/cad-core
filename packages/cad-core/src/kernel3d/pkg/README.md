@@ -1,18 +1,27 @@
 # cad-kernel-3d WASM
 
-3D CAD kernel (Phase 0 foundations) compiled to WebAssembly from
+3D CAD kernel (Phase 1: planar solids) compiled to WebAssembly from
 `crates/cad-kernel-3d`. Apache-2.0.
 
 This is the committed `wasm-pack --target web` output of `pnpm build:wasm3d`.
-It is **not** an npm package in Phase 0 (do not publish). The 2D kernel
-WASM in `src/kernel/pkg` is unchanged.
+It is **not** an npm package (do not publish). The 2D kernel WASM in
+`src/kernel/pkg` is unchanged. The editor still uses OCCT as the default
+3D backend.
 
 ```js
-import init, { kernel3d_version, kernel3d_capabilities } from "./cad_kernel_3d.js";
+import init, {
+  kernel3d_version,
+  kernel3d_capabilities,
+  kernel3d_eval,
+} from "./cad_kernel_3d.js";
 await init();
-kernel3d_version();        // { api: 0, crate: "0.1.0" }
-kernel3d_capabilities();   // []
+kernel3d_version();        // { api: 1, crate: "0.1.0" }
+kernel3d_capabilities();   // ["extrude", "revolve", …]
+kernel3d_eval({ op: "extrude", args: { /* ExtrudeInput */ } });
 ```
+
+Requests are `{ op, args }`. Unsupported general booleans return
+`{ code: "unsupported", … }` rather than a silent approximation.
 
 The WASM binary is resolved via `new URL('cad_kernel_3d_bg.wasm', import.meta.url)`.
 Third-party crates linked into the WASM are documented in

@@ -1,5 +1,75 @@
 # HANDOFF
 
+## 3D Kernel Phase 1 (this PR)
+
+### Goal
+
+Implement planar-face / straight-edge B-rep operations in `crates/cad-kernel-3d`
+on top of merged Phase 0 (`cad-geom-curves` + kernel skeleton). Strictly Phase
+1: no exact circles/cylinders, general booleans, STEP, fillets, or curved
+direct edits. Do not change `crates/cad-kernel` public WASM, 2D drafting, or
+OCCT as the default editor backend. Keep cad-core 100% Apache-2.0 and
+host-neutral. Review-only PR; do not merge, publish, or deploy.
+
+### Done so far
+
+- **Extrude** — polygonal profiles with holes: blind, offset, midplane,
+  two-direction. Provenance ids `f:feat/<id>/cap/{top,bottom}` and
+  `f:feat/<id>/side/eN`.
+- **Revolve** — polygonal profile about an axis in the sketch plane; full
+  and partial angle; faceted with recorded `segment_count`.
+- **Curve profiles** — `cad-geom-curves::CurveProfile` tessellated to a
+  polygon at a recorded chord tolerance; the curve profile is stored on the
+  body for Phase 2 exact cylinders/circles.
+- **Transforms & patterns** — rigid `Mat4`, mirror, linear and circular
+  pattern (disjoint copies).
+- **Simple booleans** — disjoint solids (compound), AABB boxes, same-direction
+  prisms via 2D `i_overlay`. All other cases return `ErrorCode::Unsupported`
+  (never a silent approximation).
+- **Planar direct edits** — `offset_face`, `move_face`, `move_edge` on planar
+  faces whose neighbours are planar; returns new body + old→new id map.
+  `face_frame` query for a construction plane on a face.
+- **Outputs** — tessellation with face groups and edge polylines carrying
+  stable ids; mass properties; machine-readable geometry check (watertight,
+  open edges, volume, bbox). Native JSON round-trip + B-rep validator on
+  fixtures (`box-60x40x20` = 48 000 mm³).
+- **WASM** — `API_VERSION = 1`, `kernel3d_eval({ op, args })`, capabilities
+  list. Editor still uses OCCT. No npm publish.
+
+### Files that matter
+
+- `crates/cad-geom-curves/src/profile.rs` (curve profiles + tessellation)
+- `crates/cad-kernel-3d/src/ops/` (`extrude`, `revolve`, `boolean`, `edit`,
+  `transform`, `poly2`, `mass`, `check`, `builder`)
+- `crates/cad-kernel-3d/src/mesh.rs`, `validate.rs`, `wasm.rs`, `api.rs`
+- `crates/cad-kernel-3d/DECISIONS.md`, `TOLERANCES.md`
+- `crates/cad-kernel-3d/tests/` (`extrude`, `ops`, `eval`, `fixtures`)
+- `packages/cad-core/src/kernel3d/pkg/` (committed WASM)
+- `packages/cad-core/src/kernel3d/kernel3d.test.ts`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Phase 2: exact circles/cylinders on curve-profile extrude/revolve, and
+   general (non-AABB, non-prism) booleans — still returning `Unsupported`
+   until those land.
+2. Dedicated comparison PR before switching any editor `faceOffset` /
+   `edgeMove` / imprint path off OCCT onto this kernel.
+
+### Open questions
+
+- Should same-direction prism boolean keep the input feature provenance or
+  mint a new `f:feat/<boolean-id>/…` tree? Today the rebuilt prism uses a
+  synthetic feature id.
+- Partial revolve end-caps: is `segment_count` on the body enough for Phase 2
+  to recover an exact cylinder, or do we also need to store the axis and
+  sweep angle as first-class geometry?
+- WASM `kernel3d_eval` uses adjacent tagging `{ op, args }` because
+  `boolean` already has an `op` field (`union` / `difference`). Keep that,
+  or rename the boolean kind to `mode`?
+
+---
+
 ## GD&T feature control frames and datum tags (this PR)
 
 ### Goal

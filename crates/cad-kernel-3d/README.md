@@ -2,9 +2,12 @@
 
 3D CAD geometry kernel for cad-core (Apache-2.0), compiled to WASM.
 
-Phase 0 is foundations only: math types, the shared curve crate, a B-rep
-module skeleton, a validator skeleton, native JSON serialization, and a
-version/capability API. There are **no solid operations** yet.
+Phase 1: planar faces and straight edges — extrude (with holes, midplane,
+two-direction), faceted revolve, curve-profile tessellation with recorded
+chord tolerance, rigid transform / mirror / patterns, simple booleans
+(disjoint, AABB boxes, same-direction prisms), planar `offset_face` /
+`move_face` / `move_edge`, tessellation with provenance, mass properties,
+and a geometry-check report.
 
 See `TOLERANCES.md` and `DECISIONS.md`.
 

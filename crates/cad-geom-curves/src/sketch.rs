@@ -8,7 +8,7 @@ use crate::frame::Frame;
 
 /// A 2D sketch: curves in plane coordinates on a frame in 3D.
 ///
-/// Loop connectivity / curve profiles are Phase 1.
+/// Loop connectivity lives on [`crate::CurveProfile`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlaneSketch {
     pub frame: Frame,

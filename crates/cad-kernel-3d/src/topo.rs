@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::geom::{CurveRec, RevolveRecord, StoredCurveProfile, SurfaceRec};
 use crate::math::{Point3, MODEL_TOL_MM};
 use crate::provenance::{EntityId, Provenance};
 
@@ -113,7 +114,7 @@ pub struct Body {
     pub sheets: Vec<SheetId>,
 }
 
-/// Indexed-arena B-rep model. Empty in Phase 0; operations come later.
+/// Indexed-arena B-rep model.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Model {
@@ -126,6 +127,12 @@ pub struct Model {
     pub solids: Vec<Solid>,
     pub sheets: Vec<Sheet>,
     pub bodies: Vec<Body>,
+    pub curves: Vec<CurveRec>,
+    pub surfaces: Vec<SurfaceRec>,
+    /// Curve profiles kept intact for Phase 2 exact cylinders/circles.
+    pub curve_profiles: Vec<StoredCurveProfile>,
+    /// Faceted revolve parameters (segment count, axis, sweep).
+    pub revolve_records: Vec<RevolveRecord>,
 }
 
 impl Model {
@@ -137,6 +144,34 @@ impl Model {
         self.vertices
             .get(id.0 as usize)
             .map(|v| Point3::new(v.point[0], v.point[1], v.point[2]))
+    }
+
+    pub fn face(&self, id: FaceId) -> Option<&Face> {
+        self.faces.get(id.0 as usize)
+    }
+
+    pub fn edge(&self, id: EdgeId) -> Option<&Edge> {
+        self.edges.get(id.0 as usize)
+    }
+
+    pub fn find_face(&self, stable_id: &str) -> Option<FaceId> {
+        self.faces
+            .iter()
+            .position(|f| f.stable_id.as_str() == stable_id)
+            .map(|i| FaceId(i as u32))
+    }
+
+    pub fn find_edge(&self, stable_id: &str) -> Option<EdgeId> {
+        self.edges
+            .iter()
+            .position(|e| e.stable_id.as_str() == stable_id)
+            .map(|i| EdgeId(i as u32))
+    }
+
+    pub fn surface_frame(&self, id: FaceId) -> Option<crate::geom::Frame> {
+        let face = self.face(id)?;
+        let sid = face.surface?;
+        self.surfaces.get(sid.0 as usize).map(|s| s.frame())
     }
 }
 

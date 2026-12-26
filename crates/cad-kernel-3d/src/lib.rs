@@ -1,7 +1,8 @@
 //! 3D CAD geometry kernel (B-rep), Apache-2.0.
 //!
-//! Phase 0: foundations only — math types, shared curve layer, validator
-//! skeleton, native serialization, version/capability API. No solid operations.
+//! Phase 1: planar faces and straight edges — extrude, revolve (faceted),
+//! transforms, patterns, simple booleans, planar direct edits, tessellation,
+//! mass properties, and geometry checks.
 
 pub mod api;
 pub mod exchange;
@@ -17,6 +18,13 @@ pub mod wasm;
 pub use api::{capabilities, version, ErrorCode, KernelError, KernelVersion, API_VERSION};
 pub use exchange::{deserialize, serialize, NativeDocument, NATIVE_FORMAT, NATIVE_FORMAT_VERSION};
 pub use geom::{Curve2, Curve3, Frame, Point2, Point3, Surface, Vec2, Vec3};
-pub use math::{ANGLE_TOL_RAD, MODEL_TOL_MM};
+pub use math::{Mat4, ANGLE_TOL_RAD, MODEL_TOL_MM};
+pub use mesh::{tessellate, MeshBuffers, TessellateOptions};
+pub use ops::{
+    boolean_models, circular_pattern, extrude, extrude_from_input, face_frame, geometry_check,
+    linear_pattern, mass_properties, mirror_model, move_edge, move_face, offset_face, revolve,
+    transform_model, EditResult, ExtrudeExtent, GeometryCheckReport, IdMap, MassProperties,
+    PolyProfile, PHASE,
+};
 pub use topo::Model;
 pub use validate::{validate, ValidationReport};

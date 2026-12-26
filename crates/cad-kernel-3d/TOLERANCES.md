@@ -46,8 +46,9 @@ tolerance. `cad-geom-curves` `tessellate_curve2` / `tessellate_curve3`
 take `chord_tol` in millimetres. The stored curve remains the source of
 truth; the polyline is derived.
 
-Default display/export chord and angle options (unused until Phase 1
-body tessellation) live on `mesh::TessellateOptions`:
+Default display/export chord and angle options live on
+`mesh::TessellateOptions` (recorded on the mesh request; Phase 1 planar
+faces do not subdivide further):
 
 - `chord_tol_mm = 0.1`
 - `angle_tol_rad = 0.1`

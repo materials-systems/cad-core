@@ -19,5 +19,5 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
-  "exclude": ["src/kernel3d/pkg/**"]
+  "exclude": ["src/kernel3d/pkg/**", "src/kernel3d/kernel3d.test.ts"]
 }

@@ -65,6 +65,25 @@ Christian can change any **default** listed below; record the change here.
   | `serde_json` 1.0.157 | MIT OR Apache-2.0 | Native serialization |
   | `console_error_panic_hook` 0.1 (optional) | MIT OR Apache-2.0 | Panic messages in WASM |
 
+## Phase 1 additions
+
+- **API_VERSION = 1.** Phase 0 calls (`kernel3d_version`, `kernel3d_capabilities`) keep
+  their meaning; capabilities is now the Phase 1 operation list.
+- **Still no Cargo dependency on `cad-kernel`.** Prism/AABB 2D booleans use `i_overlay`
+  1.9 (already in the 2D kernel; MIT) directly in this crate.
+- **Still no truck / OCCT bindings / Plasticity.** Planar faces and straight edges only.
+- **Editor backend remains OCCT.** Do not switch `faceOffset` / `edgeMove` / `imprint`
+  onto this kernel in this phase.
+- **General booleans, exact circles/cylinders, STEP, fillets, curved direct edits**
+  stay Phase 2+. Unsupported cases return `ErrorCode::Unsupported` (never a silent
+  approximation).
+
+  Phase 1 extra crate:
+
+  | Crate | Licence | Use |
+  |---|---|---|
+  | `i_overlay` 1.9 (no default `allow_multithreading`) | MIT | 2D profile boolean for same-direction prisms and AABB slabs; rayon omitted so WASM stays single-threaded |
+
   No `glam`, `nalgebra`, `slotmap`, `truck`, or predicate crates yet.
   Transitive crates from `serde_json` (checked on crates.io via the lockfile):
   `itoa` 1.0.19 (MIT OR Apache-2.0), `memchr` 2.8.4 (Unlicense OR MIT),
@@ -145,14 +164,16 @@ from old to new faces/edges so the editor can rewrite stored refs.
 
 Format name `cad-kernel-3d-native`, version `0`. JSON via `serde_json`,
 UTF-8. The document is `{ format, version, model }` where `model` is the
-indexed-arena B-rep (empty in Phase 0). Unknown `format` or other `version`
+indexed-arena B-rep (surfaces, curves, and curve_profiles are `#[serde(default)]`
+so Phase 0 empty documents still load). Unknown `format` or other `version`
 is `InvalidInput`. STEP is Phase 4.
 
 ## WASM output
 
 - Script: `pnpm build:wasm3d`
 - Folder: `packages/cad-core/src/kernel3d/pkg/` (committed, like 2D)
-- Phase 0 release WASM is about 30 KiB (`cad_kernel_3d_bg.wasm`)
+- Phase 1 WASM is about 1.0 MiB (`cad_kernel_3d_bg.wasm`; i_overlay for 2D
+  booleans, no rayon). Phase 0 was about 30 KiB.
 - Do **not** write into `packages/cad-core/src/kernel/pkg/`
 - Do **not** publish an npm package for the 3D WASM in this phase
 - Do **not** bump `@materialssystems/cad-core` or `@materialssystems/cad-kernel`
@@ -160,9 +181,10 @@ is `InvalidInput`. STEP is Phase 4.
 
 ## API compatibility
 
-`API_VERSION = 0`. `kernel3d_capabilities()` is `[]`. Once a version is
-released, existing calls keep their meaning; new operations are added to
-the capability list.
+`API_VERSION = 1`. `kernel3d_capabilities()` lists Phase 1 operations.
+Once a version is released, existing calls keep their meaning; new
+operations are added to the capability list. Phase 0's empty list is
+superseded additively.
 
 ## Layering
 
