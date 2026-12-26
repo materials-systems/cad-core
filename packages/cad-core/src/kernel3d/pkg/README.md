@@ -1,7 +1,8 @@
 # cad-kernel-3d WASM
 
-3D CAD kernel (Phase 4: analytic solids + STEP import/export) compiled to
-WebAssembly from `crates/cad-kernel-3d`. Apache-2.0.
+3D CAD kernel (Phase 5: fillets, chamfers, shells, thicken, planar
+direct-edit, plus analytic solids and STEP) compiled to WebAssembly from
+`crates/cad-kernel-3d`. Apache-2.0.
 
 This is the committed `wasm-pack --target web` output of `pnpm build:wasm3d`.
 It is **not** an npm package (do not publish). The 2D kernel WASM in
@@ -15,9 +16,10 @@ import init, {
   kernel3d_eval,
 } from "./cad_kernel_3d.js";
 await init();
-kernel3d_version();        // { api: 4, crate: "0.1.0" }
-kernel3d_capabilities();   // ["extrude", "revolve", …, "export_step", "import_step"]
+kernel3d_version();        // { api: 5, crate: "0.1.0" }
+kernel3d_capabilities();   // ["extrude", …, "export_step", "fillet", "chamfer", "shell", …]
 kernel3d_eval({ op: "extrude", args: { /* ExtrudeInput */ } });
+kernel3d_eval({ op: "shell", args: { model, thickness: 2, direction: "inward", feature_id: "sh" } });
 kernel3d_eval({ op: "export_step", args: { model, name: "Solid" } });
 kernel3d_eval({ op: "import_step", args: { step } });
 ```

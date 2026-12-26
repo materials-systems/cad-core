@@ -16,6 +16,8 @@ use crate::ops::builder::append_model;
 use crate::ops::poly2::BoolOp;
 use crate::topo::Model;
 
+pub(crate) use assemble::{assemble_pieces, BodySide, EdgeSpec, FacePiece};
+pub(crate) use classify::{face_outward_normal, face_sample_point};
 pub use classify::{classify_point, strictly_inside, SolidClass};
 pub use imprint::{
     cut_from_input, imprint_body, imprint_curve, imprint_from_input, split_body_from_input,

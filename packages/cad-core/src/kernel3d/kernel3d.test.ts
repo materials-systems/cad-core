@@ -1,7 +1,8 @@
 // @vitest-environment node
 /**
- * Phase 4 3D kernel WASM: version, capabilities, eval(extrude), booleans,
- * imprint, split-body, cut, and STEP.
+ * Phase 5 3D kernel WASM: version, capabilities, eval(extrude), booleans,
+ * imprint, split-body, cut, STEP, plus fillet / chamfer / shell / thicken
+ * / draft / delete-face / redundant-edge cleanup.
  * The editor still uses OCCT as the default 3D backend; this module is
  * not wired into modelling commands.
  *
@@ -56,14 +57,41 @@ function extrudeBox() {
   return asRecord(kernel3d_eval({ op: "extrude", args: boxArgs("extrude-1", 60, 40, 20) }));
 }
 
-describe("cad-kernel-3d WASM (Phase 4)", () => {
-  it("reports api version 4", () => {
+function entityId(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object") {
+    const rec = asRecord(value);
+    if (typeof rec[0] === "string") return rec[0];
+  }
+  return String(value);
+}
+
+function listOf(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  if (value instanceof Map) return [...value.values()];
+  return [];
+}
+
+function firstIdContaining(items: unknown[], needle: string): string {
+  for (const item of items) {
+    const id = entityId(asRecord(item).stable_id);
+    if (id.includes(needle)) return id;
+  }
+  throw new Error(`no stable_id containing ${needle}`);
+}
+
+function checkModel(model: unknown) {
+  return asRecord(kernel3d_eval({ op: "geometry_check", args: { model } }));
+}
+
+describe("cad-kernel-3d WASM (Phase 5)", () => {
+  it("reports api version 5", () => {
     const v = asRecord(kernel3d_version());
-    expect(v.api).toBe(4);
+    expect(v.api).toBe(5);
     expect(v.crate).toBe("0.1.0");
   });
 
-  it("lists Phase 4 operations including STEP and omits fillets", () => {
+  it("lists Phase 5 finishing ops and omits nurbs", () => {
     const caps = kernel3d_capabilities() as string[];
     for (const op of [
       "extrude",
@@ -86,10 +114,19 @@ describe("cad-kernel-3d WASM (Phase 4)", () => {
       "serialize",
       "export_step",
       "import_step",
+      "chamfer",
+      "fillet",
+      "shell",
+      "thicken",
+      "draft_face",
+      "delete_face",
+      "remove_redundant_edges",
+      "offset_edge",
+      "offset_face_loop",
     ]) {
       expect(caps).toContain(op);
     }
-    expect(caps.some((c) => c.includes("fillet"))).toBe(false);
+    expect(caps.some((c) => c.includes("nurbs"))).toBe(false);
   });
 
   it("extrudes a 60×40×20 box via kernel3d_eval", () => {
@@ -239,5 +276,213 @@ describe("cad-kernel-3d WASM (Phase 4)", () => {
     expect(check.watertight).toBe(true);
     expect(check.volume).toBeCloseTo(48_000, 3);
     expect(check.face_count).toBe(6);
+  });
+
+  it("chamfers a straight edge and maps provenance", () => {
+    const box = extrudeBox();
+    const edge = firstIdContaining(listOf(asRecord(box.model).edges), "lateral");
+    const resp = asRecord(
+      kernel3d_eval({
+        op: "chamfer",
+        args: {
+          model: box.model,
+          edge_ids: [edge],
+          distance: 5,
+          feature_id: "ch-1",
+        },
+      }),
+    );
+    const check = checkModel(resp.model);
+    expect(check.watertight).toBe(true);
+    expect(check.volume).toBeCloseTo(48_000 - 0.5 * 5 * 5 * 20, 3);
+    const idMap = asRecord(resp.id_map);
+    const faces = listOf(idMap.faces);
+    expect(
+      faces.some((pair) => {
+        const row = listOf(pair).map(String);
+        return row.some((s) => s.includes("chamfer") || s.includes("ch-1") || s === edge);
+      }),
+    ).toBe(true);
+  });
+
+  it("fillets a straight edge with a cylindrical volume", () => {
+    const box = extrudeBox();
+    const edge = firstIdContaining(listOf(asRecord(box.model).edges), "lateral");
+    const resp = asRecord(
+      kernel3d_eval({
+        op: "fillet",
+        args: {
+          model: box.model,
+          edge_ids: [edge],
+          radius: 5,
+          feature_id: "fil-1",
+        },
+      }),
+    );
+    const check = checkModel(resp.model);
+    expect(check.watertight).toBe(true);
+    expect(check.volume).toBeCloseTo(48_000 - 20 * 25 * (1 - Math.PI / 4), 3);
+    expect(
+      listOf(asRecord(resp.model).faces).some((f) =>
+        entityId(asRecord(f).stable_id).includes("fillet"),
+      ),
+    ).toBe(true);
+  });
+
+  it("returns Unsupported for a multi-edge corner fillet", () => {
+    const box = extrudeBox();
+    const edges = listOf(asRecord(box.model).edges);
+    const lateral = edges.find((e) =>
+      entityId(asRecord(e).stable_id).includes("lateral"),
+    );
+    expect(lateral).toBeTruthy();
+    const lat = asRecord(lateral);
+    const corner = lat.start;
+    const other = edges.find((e) => {
+      const rec = asRecord(e);
+      if (entityId(rec.stable_id) === entityId(lat.stable_id)) return false;
+      return (
+        JSON.stringify(rec.start) === JSON.stringify(corner) ||
+        JSON.stringify(rec.end) === JSON.stringify(corner)
+      );
+    });
+    expect(other).toBeTruthy();
+    let caught: Record<string, unknown> | undefined;
+    try {
+      kernel3d_eval({
+        op: "fillet",
+        args: {
+          model: box.model,
+          edge_ids: [entityId(lat.stable_id), entityId(asRecord(other).stable_id)],
+          radius: 2,
+          feature_id: "fil-c",
+        },
+      });
+    } catch (err) {
+      caught = asRecord(err);
+    }
+    expect(caught?.code).toBe("unsupported");
+    expect(listOf(caught?.entities).length).toBeGreaterThan(0);
+  });
+
+  it("shells a 60×40×20 box inward 2 mm to 15.74 cm³", () => {
+    const box = extrudeBox();
+    const resp = asRecord(
+      kernel3d_eval({
+        op: "shell",
+        args: {
+          model: box.model,
+          thickness: 2,
+          direction: "inward",
+          open_face_ids: [],
+          feature_id: "sh-1",
+        },
+      }),
+    );
+    const check = checkModel(resp.model);
+    expect(check.watertight).toBe(true);
+    expect(Number(check.volume) / 1000).toBeCloseTo(15.74, 2);
+  });
+
+  it("thickens a planar offset sheet into a solid", () => {
+    const box = extrudeBox();
+    const loop = asRecord(
+      kernel3d_eval({
+        op: "offset_face_loop",
+        args: {
+          model: box.model,
+          face_id: "f:feat/extrude-1/cap/top",
+          distance: 0,
+          feature_id: "off-loop",
+        },
+      }),
+    );
+    const thick = asRecord(
+      kernel3d_eval({
+        op: "thicken",
+        args: {
+          model: loop.model,
+          distance: 20,
+          feature_id: "th-1",
+        },
+      }),
+    );
+    const check = checkModel(thick.model);
+    expect(check.watertight).toBe(true);
+    expect(check.volume).toBeCloseTo(48_000, 1);
+  });
+
+  it("drafts a planar side face and remaps its id", () => {
+    const box = extrudeBox();
+    const side = firstIdContaining(listOf(asRecord(box.model).faces), "side");
+    const resp = asRecord(
+      kernel3d_eval({
+        op: "draft_face",
+        args: {
+          model: box.model,
+          face_id: side,
+          neutral_origin: [0, 0, 0],
+          neutral_normal: [0, 0, 1],
+          pull_direction: [0, 0, 1],
+          angle_deg: 10,
+          feature_id: "dr-1",
+        },
+      }),
+    );
+    const check = checkModel(resp.model);
+    expect(Number(check.volume)).not.toBeCloseTo(48_000, 0);
+    const faces = listOf(asRecord(resp.id_map).faces);
+    expect(
+      faces.some((pair) => {
+        const row = listOf(pair).map(String);
+        return row[0] === side && row[1] !== side;
+      }),
+    ).toBe(true);
+  });
+
+  it("delete_face yields an open sheet", () => {
+    const box = extrudeBox();
+    const resp = asRecord(
+      kernel3d_eval({
+        op: "delete_face",
+        args: {
+          model: box.model,
+          face_id: "f:feat/extrude-1/cap/top",
+          feature_id: "del-1",
+        },
+      }),
+    );
+    const check = checkModel(resp.model);
+    expect(check.watertight).toBe(false);
+    expect(check.face_count).toBe(5);
+  });
+
+  it("remove_redundant_edges merges an imprinted coplanar split", () => {
+    const box = extrudeBox();
+    const imprinted = asRecord(
+      kernel3d_eval({
+        op: "imprint",
+        args: {
+          target: box.model,
+          curve: [
+            [10, 0, 20],
+            [50, 40, 20],
+          ],
+          feature_id: "imprint-1",
+        },
+      }),
+    );
+    const n0 = listOf(asRecord(box.model).faces).length;
+    expect(listOf(asRecord(imprinted.model).faces).length).toBeGreaterThan(n0);
+    const merged = asRecord(
+      kernel3d_eval({
+        op: "remove_redundant_edges",
+        args: { model: imprinted.model, feature_id: "mrg-1" },
+      }),
+    );
+    const check = checkModel(merged.model);
+    expect(check.watertight).toBe(true);
+    expect(check.volume).toBeCloseTo(48_000, 1);
+    expect(listOf(asRecord(merged.model).faces).length).toBeLessThanOrEqual(n0 + 1);
   });
 });

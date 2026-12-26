@@ -2,10 +2,11 @@
 
 3D CAD geometry kernel for cad-core (Apache-2.0), compiled to WASM.
 
-Phase 4: STEP AP214/AP242 analytic B-Rep import and export (`export_step` /
-`import_step`) on top of planar/analytic solids and Phase 3 booleans
-(circles, cylinders, cones, spheres, tori; imprint / cut / split-body).
-Fillets/shells and NURBS stay later. Entity mapping: `docs/step-mapping.md`.
+Phase 5: constant-radius fillets, chamfers, shells, thicken, and planar
+direct-edit cleanup (`draft_face`, `delete_face`, `remove_redundant_edges`,
+`offset_edge` / `offset_face_loop`) on top of Phase 0–4 analytic B-Rep and
+STEP. Variable-radius fillets, multi-edge corner blends, and NURBS stay
+Phase 6+. Entity mapping: `docs/step-mapping.md`.
 
 See `TOLERANCES.md` and `DECISIONS.md`.
 

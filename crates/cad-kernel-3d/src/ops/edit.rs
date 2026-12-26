@@ -169,7 +169,7 @@ fn intersect_three_planes(
     Ok(Point3::new(x.x, x.y, x.z))
 }
 
-fn identity_id_map(model: &Model) -> IdMap {
+pub(crate) fn identity_id_map(model: &Model) -> IdMap {
     IdMap {
         faces: model
             .faces

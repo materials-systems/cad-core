@@ -237,11 +237,39 @@ is `InvalidInput`. STEP AP214/AP242 is Phase 4 (`docs/step-mapping.md`).
   `cad-kernel`. Editor backend remains OCCT. Fillets/shells and NURBS
   stay later phases.
 
+## Phase 5 additions
+
+- **API_VERSION = 5.** Phase 0–4 calls keep their meaning. Capabilities add
+  `chamfer`, `fillet`, `shell`, `thicken`, `draft_face`, `delete_face`,
+  `remove_redundant_edges`, `offset_edge`, `offset_face_loop`.
+- **Chamfer** on a straight edge between planar faces: symmetric or
+  two-distance. Replaces the edge with a planar blend face. Returns an
+  `IdMap` that includes the source edge → chamfer face id
+  (`f:feat/{id}/chamfer/{edge}`).
+- **Fillet** constant-radius on a straight edge between planar faces
+  (exact cylindrical fillet face). Basic plane/cylinder generators whose
+  edge is parallel to the cylinder axis are accepted. Two edges that share
+  a vertex return `ErrorCode::Unsupported` (multi-edge corner blends wait
+  for Phase 6). Variable-radius fillets are also Unsupported.
+- **Shell** offsets every planar face of a solid. Closed inward 2 mm of
+  60×40×20 is `15744` mm³ (`15.74` cm³), matching OCCT. Closed outward
+  grows the outer skin. `open_face_ids` omit those faces and add rim
+  walls. Curved-face shells are Unsupported in this phase.
+- **Thicken** extrudes a planar sheet (or coplanar sheet faces) into a
+  closed solid. Non-coplanar sheets are Unsupported.
+- **Draft face** tilts a planar face about a neutral plane along a pull
+  direction. **Delete face** drops a face and returns an open `Sheet`.
+  **Remove redundant edges** merges adjacent coplanar / same-surface
+  faces after booleans. **Offset edge / offset face loop** reuse the
+  in-crate 2D miter offset (no `cad-kernel` Cargo dep).
+- **Still no truck / OCCT Rust / Plasticity.** Still no Cargo dep on
+  `cad-kernel`. Editor backend remains OCCT. NURBS stays Phase 6.
+
 ## WASM output
 
 - Script: `pnpm build:wasm3d`
 - Folder: `packages/cad-core/src/kernel3d/pkg/` (committed, like 2D)
-- Phase 4 WASM stays in the same folder (`cad_kernel_3d_bg.wasm`; i_overlay,
+- Phase 5 WASM stays in the same folder (`cad_kernel_3d_bg.wasm`; i_overlay,
   no rayon). No new Cargo dependencies.
 - Do **not** write into `packages/cad-core/src/kernel/pkg/`
 - Do **not** publish an npm package for the 3D WASM in this phase
@@ -250,9 +278,10 @@ is `InvalidInput`. STEP AP214/AP242 is Phase 4 (`docs/step-mapping.md`).
 
 ## API compatibility
 
-`API_VERSION = 4`. `kernel3d_capabilities()` lists Phase 1–3 operations plus
-`export_step` and `import_step`. Once a version is released, existing calls
-keep their meaning; new operations are added to the capability list.
+`API_VERSION = 5`. `kernel3d_capabilities()` lists Phase 1–4 operations plus
+fillet / chamfer / shell / thicken / draft / delete-face / redundant-edge
+cleanup / planar offsets. Once a version is released, existing calls keep
+their meaning; new operations are added to the capability list.
 
 ## Layering
 

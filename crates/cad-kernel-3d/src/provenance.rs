@@ -64,6 +64,24 @@ pub enum FeatureRole {
     SweepCap {
         which: Cap,
     },
+    Fillet {
+        source_edge_id: String,
+    },
+    Chamfer {
+        source_edge_id: String,
+    },
+    ShellInner {
+        source_face_id: String,
+    },
+    ShellRim {
+        source_face_id: String,
+    },
+    ThickenCap {
+        which: Cap,
+    },
+    ThickenSide {
+        source_edge_id: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,6 +98,9 @@ pub enum DirectEditRole {
         sources: Vec<String>,
     },
     Moved,
+    Draft {
+        source_face: String,
+    },
 }
 
 /// Origin of a topology entity.
@@ -245,6 +266,61 @@ impl Provenance {
                 };
                 EntityId(format!("f:feat/{feat}/sweep/{which}"))
             }
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::Fillet { source_edge_id },
+                ..
+            } => EntityId(format!(
+                "f:feat/{}/fillet/{}",
+                escape_id_part(feature_id),
+                escape_id_part(source_edge_id)
+            )),
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::Chamfer { source_edge_id },
+                ..
+            } => EntityId(format!(
+                "f:feat/{}/chamfer/{}",
+                escape_id_part(feature_id),
+                escape_id_part(source_edge_id)
+            )),
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::ShellInner { source_face_id },
+                ..
+            } => EntityId(format!(
+                "f:feat/{}/shell_inner/{}",
+                escape_id_part(feature_id),
+                escape_id_part(source_face_id)
+            )),
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::ShellRim { source_face_id },
+                ..
+            } => EntityId(format!(
+                "f:feat/{}/shell_rim/{}",
+                escape_id_part(feature_id),
+                escape_id_part(source_face_id)
+            )),
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::ThickenCap { which },
+                ..
+            } => face_id_feature_cap(feature_id, *which),
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::ThickenSide { source_edge_id },
+                ..
+            } => face_id_feature_side(feature_id, source_edge_id),
+            Provenance::DirectEdit {
+                edit_id,
+                role: DirectEditRole::Draft { source_face },
+                ..
+            } => EntityId(format!(
+                "f:edit/{}/draft/{}",
+                escape_id_part(edit_id),
+                escape_id_part(source_face)
+            )),
             Provenance::DirectEdit {
                 edit_id,
                 role: DirectEditRole::Offset { source_face },
@@ -380,5 +456,35 @@ mod tests {
             },
         };
         assert_eq!(p.face_id().as_str(), "f:feat/ex/side/e3");
+        let fillet = Provenance::Feature {
+            feature_id: "fil-1".into(),
+            source: Some("e:feat/ex/lateral/v0".into()),
+            role: FeatureRole::Fillet {
+                source_edge_id: "e:feat/ex/lateral/v0".into(),
+            },
+        };
+        assert_eq!(
+            fillet.face_id().as_str(),
+            "f:feat/fil-1/fillet/e:feat%2Fex%2Flateral%2Fv0"
+        );
+        let chamfer = Provenance::Feature {
+            feature_id: "ch-1".into(),
+            source: Some("e1".into()),
+            role: FeatureRole::Chamfer {
+                source_edge_id: "e1".into(),
+            },
+        };
+        assert_eq!(chamfer.face_id().as_str(), "f:feat/ch-1/chamfer/e1");
+        let draft = Provenance::DirectEdit {
+            edit_id: "dr-1".into(),
+            sources: vec!["f:feat/ex/side/e3".into()],
+            role: DirectEditRole::Draft {
+                source_face: "f:feat/ex/side/e3".into(),
+            },
+        };
+        assert_eq!(
+            draft.face_id().as_str(),
+            "f:edit/dr-1/draft/f:feat%2Fex%2Fside%2Fe3"
+        );
     }
 }

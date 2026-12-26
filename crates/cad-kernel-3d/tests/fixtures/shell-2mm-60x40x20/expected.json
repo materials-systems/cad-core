@@ -1,0 +1,10 @@
+{
+  "volume_mm3": 15744,
+  "volume_cm3": 15.74,
+  "face_count": 12,
+  "edge_count": 24,
+  "vertex_count": 16,
+  "bbox_min": [0.0, 0.0, 0.0],
+  "bbox_max": [60.0, 40.0, 20.0],
+  "watertight": true
+}

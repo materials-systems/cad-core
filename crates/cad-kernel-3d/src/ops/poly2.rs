@@ -455,6 +455,95 @@ pub fn centroid(pts: &[Point2]) -> Point2 {
     Point2::new(x / n, y / n)
 }
 
+/// Miter offset of a closed ring. Positive distance expands a CCW loop.
+pub fn offset_closed(pts: &[Point2], distance: f64) -> Result<Vec<Point2>, KernelError> {
+    if !distance.is_finite() {
+        return Err(KernelError::invalid_input("offset distance must be finite"));
+    }
+    let n = pts.len();
+    if n < 3 {
+        return Err(KernelError::degenerate("ring needs at least 3 points"));
+    }
+    let mut work = pts.to_vec();
+    drop_closing_duplicate(&mut work, MODEL_TOL_MM);
+    if signed_area(&work) < 0.0 {
+        reverse_closed(&mut work);
+    }
+    let mut out = Vec::with_capacity(work.len());
+    let n = work.len();
+    for i in 0..n {
+        let p0 = work[(i + n - 1) % n];
+        let p1 = work[i];
+        let p2 = work[(i + 1) % n];
+        let e0x = p1.x - p0.x;
+        let e0y = p1.y - p0.y;
+        let e1x = p2.x - p1.x;
+        let e1y = p2.y - p1.y;
+        let l0 = (e0x * e0x + e0y * e0y).sqrt();
+        let l1 = (e1x * e1x + e1y * e1y).sqrt();
+        if l0 < MODEL_TOL_MM || l1 < MODEL_TOL_MM {
+            continue;
+        }
+        // Right normals (outward for CCW).
+        let n0x = e0y / l0;
+        let n0y = -e0x / l0;
+        let n1x = e1y / l1;
+        let n1y = -e1x / l1;
+        let mut bx = n0x + n1x;
+        let mut by = n0y + n1y;
+        let bl = (bx * bx + by * by).sqrt();
+        if bl < 1e-12 {
+            out.push(Point2::new(p1.x + n0x * distance, p1.y + n0y * distance));
+            continue;
+        }
+        bx /= bl;
+        by /= bl;
+        let cos = bx * n0x + by * n0y;
+        let mut miter = if cos.abs() > 0.05 {
+            distance / cos
+        } else {
+            distance
+        };
+        let max_miter = distance.abs() * 8.0;
+        if miter.abs() > max_miter {
+            miter = miter.signum() * max_miter;
+        }
+        out.push(Point2::new(p1.x + bx * miter, p1.y + by * miter));
+    }
+    if out.len() < 3 {
+        return Err(KernelError::degenerate("offset collapsed"));
+    }
+    Ok(out)
+}
+
+/// Parallel offset of an open polyline. Positive is to the left of the direction.
+pub fn offset_open(pts: &[Point2], distance: f64) -> Result<Vec<Point2>, KernelError> {
+    if pts.len() < 2 {
+        return Err(KernelError::invalid_input("polyline needs at least 2 points"));
+    }
+    let mut out = Vec::new();
+    for i in 0..pts.len() - 1 {
+        let a = pts[i];
+        let b = pts[i + 1];
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < MODEL_TOL_MM {
+            continue;
+        }
+        let nx = -dy / len * distance;
+        let ny = dx / len * distance;
+        if out.is_empty() {
+            out.push(Point2::new(a.x + nx, a.y + ny));
+        }
+        out.push(Point2::new(b.x + nx, b.y + ny));
+    }
+    if out.len() < 2 {
+        return Err(KernelError::degenerate("offset polyline collapsed"));
+    }
+    Ok(out)
+}
+
 pub fn edge_len_ok(pts: &[Point2], tol: f64) -> Result<(), KernelError> {
     let n = pts.len();
     for i in 0..n {

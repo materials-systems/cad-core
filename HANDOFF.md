@@ -1,6 +1,73 @@
 # HANDOFF
 
-## 3D Kernel Phase 4 (this PR)
+## 3D Kernel Phase 5 (this PR)
+
+### Goal
+
+Implement fillets, chamfers, shells, thicken, and planar direct-edit
+cleanup in `crates/cad-kernel-3d` on top of merged Phase 0–4
+(`cad-geom-curves` + analytic B-Rep + STEP). Strictly Phase 5: no NURBS
+(Phase 6), no variable-radius fillets, no complex multi-edge corner
+blends. Do not change `crates/cad-kernel` public WASM, 2D drafting, or
+OCCT as the default editor backend. Keep cad-core 100% Apache-2.0 and
+host-neutral. Review-only PR; do not merge, publish, or deploy.
+
+### Done so far
+
+- **Chamfer** — symmetric and two-distance on straight edges between
+  planar faces. Planar blend face; provenance `f:feat/{id}/chamfer/{edge}`
+  and an `IdMap` from the source edge.
+- **Fillet** — constant-radius on straight edges between planar faces
+  (exact cylindrical fillet faces). Plane/cylinder generators whose edge
+  is parallel to the cylinder axis are accepted. Two edges that share a
+  vertex return structured `Unsupported`. Variable-radius is deferred.
+- **Shell** — closed inward/outward hollow of a planar solid, plus open
+  faces with rim walls. Closed inward 2 mm of 60×40×20 is `15744` mm³
+  (`15.74` cm³), matching OCCT. Curved-face shells are Unsupported.
+- **Thicken** — planar sheet (or coplanar sheet faces) → closed solid.
+- **Direct-edit** — `draft_face` (neutral plane + pull + angle),
+  `delete_face` → valid open `Sheet`, `remove_redundant_edges` (merge
+  adjacent coplanar / same-surface faces), `offset_edge` /
+  `offset_face_loop` on planar faces (in-crate 2D miter offset; no
+  `cad-kernel` Cargo dep).
+- **WASM** — `API_VERSION = 5`, new ops on `kernel3d_eval({ op, args })`.
+  Editor still uses OCCT. No npm publish.
+- **Tests** — Rust volumes / watertight / provenance; 15.74 cm³ shell
+  fixture; TypeScript WASM eval of the same ops.
+
+### Files that matter
+
+- `crates/cad-kernel-3d/src/ops/{finish,heal,pieces,poly2,mod}.rs`
+- `crates/cad-kernel-3d/src/{api,lib,wasm,provenance}.rs`
+- `crates/cad-kernel-3d/tests/{finish,api,eval,fixtures}.rs`
+- `crates/cad-kernel-3d/tests/fixtures/shell-2mm-60x40x20/`
+- `crates/cad-kernel-3d/{DECISIONS,README}.md`
+- `packages/cad-core/src/kernel3d/pkg/` (committed WASM)
+- `packages/cad-core/src/kernel3d/kernel3d.test.ts`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Phase 6: NURBS surfaces / STEP B-spline entities, variable-radius
+   fillets, and multi-edge corner blends.
+2. Dedicated comparison PR before switching any editor fillet / chamfer /
+   shell / `faceOffset` / `edgeMove` / imprint / STEP path off OCCT onto
+   this kernel.
+
+### Open questions
+
+- Should a fillet of two coplanar-adjacent edges that do *not* share a
+  vertex still be rejected as a corner blend, or treated as independent
+  edge fillets (today: independent)?
+- Open-face shell of a body that already has a void: keep the existing
+  void and add rims, or Unsupported until Phase 6?
+- WASM `kernel3d_eval` still uses adjacent tagging `{ op, args }` because
+  `boolean` already has an `op` field. Keep that, or rename boolean kind
+  to `mode`?
+
+---
+
+## 3D Kernel Phase 4 (merged)
 
 ### Goal
 
