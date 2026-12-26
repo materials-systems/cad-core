@@ -382,6 +382,7 @@ impl Writer {
                     fmt_real(*y_radius)
                 )))
             }
+            CurveRec::Nurbs { .. } => self.write_nurbs_curve(c),
         }
     }
 
@@ -450,6 +451,7 @@ impl Writer {
                     fmt_real(*minor_radius)
                 ))
             }
+            SurfaceRec::Nurbs { .. } => self.write_nurbs_surface(rec)?,
         };
         self.surfs.insert(sid, id);
         Ok(id)
@@ -497,6 +499,104 @@ impl Writer {
         self.dirs.insert(key, id);
         Ok(id)
     }
+
+    fn write_nurbs_curve(&mut self, c: &CurveRec) -> Result<i64, KernelError> {
+        let n = c.as_nurbs().ok_or_else(|| {
+            KernelError::degenerate("STEP export: invalid NURBS curve")
+        })?;
+        let mut pts = Vec::with_capacity(n.control_points.len());
+        for p in &n.control_points {
+            pts.push(self.point(*p)?);
+        }
+        let (mults, knots) = knot_mults(&n.knots);
+        let pts_s = join_ids(&pts);
+        let mults_s = join_ints(&mults);
+        let knots_s = join_reals(&knots);
+        let closed = if n.is_closed() { ".T." } else { ".F." };
+        if n.is_rational() {
+            let w = join_reals(&n.weights);
+            Ok(self.emit(format!(
+                "(BOUNDED_CURVE()B_SPLINE_CURVE({degree},({pts_s}),.UNSPECIFIED.,{closed},.F.)B_SPLINE_CURVE_WITH_KNOTS(({mults_s}),({knots_s}),.UNSPECIFIED.)CURVE()GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_CURVE(({w}))REPRESENTATION_ITEM(''))",
+                degree = n.degree
+            )))
+        } else {
+            Ok(self.emit(format!(
+                "B_SPLINE_CURVE_WITH_KNOTS('',{degree},({pts_s}),.UNSPECIFIED.,{closed},.F.,({mults_s}),({knots_s}),.UNSPECIFIED.)",
+                degree = n.degree
+            )))
+        }
+    }
+
+    fn write_nurbs_surface(&mut self, rec: &SurfaceRec) -> Result<i64, KernelError> {
+        let s = rec.as_nurbs().ok_or_else(|| {
+            KernelError::degenerate("STEP export: invalid NURBS surface")
+        })?;
+        let mut rows = Vec::with_capacity(s.nv());
+        for row in &s.control_points {
+            let mut ids = Vec::with_capacity(row.len());
+            for p in row {
+                ids.push(self.point(*p)?);
+            }
+            rows.push(format!("({})", join_ids(&ids)));
+        }
+        let net = rows.join(",");
+        let (um, uk) = knot_mults(&s.knots_u);
+        let (vm, vk) = knot_mults(&s.knots_v);
+        if s.is_rational() {
+            let mut wrows = Vec::new();
+            for row in &s.weights {
+                wrows.push(format!("({})", join_reals(row)));
+            }
+            Ok(self.emit(format!(
+                "(BOUNDED_SURFACE()B_SPLINE_SURFACE({du},{dv},({net}),.UNSPECIFIED.,.F.,.F.,.F.)B_SPLINE_SURFACE_WITH_KNOTS(({um}),({vm}),({uk}),({vk}),.UNSPECIFIED.)GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE(({w}))REPRESENTATION_ITEM('')SURFACE())",
+                du = s.degree_u,
+                dv = s.degree_v,
+                um = join_ints(&um),
+                vm = join_ints(&vm),
+                uk = join_reals(&uk),
+                vk = join_reals(&vk),
+                w = wrows.join(","),
+            )))
+        } else {
+            Ok(self.emit(format!(
+                "B_SPLINE_SURFACE_WITH_KNOTS('',{du},{dv},({net}),.UNSPECIFIED.,.F.,.F.,.F.,({um}),({vm}),({uk}),({vk}),.UNSPECIFIED.)",
+                du = s.degree_u,
+                dv = s.degree_v,
+                um = join_ints(&um),
+                vm = join_ints(&vm),
+                uk = join_reals(&uk),
+                vk = join_reals(&vk),
+            )))
+        }
+    }
+}
+
+fn knot_mults(knots: &[f64]) -> (Vec<i32>, Vec<f64>) {
+    let mut unique = Vec::new();
+    let mut mults = Vec::new();
+    for &k in knots {
+        if unique
+            .last()
+            .is_some_and(|u: &f64| (k - *u).abs() <= 1e-15)
+        {
+            *mults.last_mut().unwrap() += 1;
+        } else {
+            unique.push(k);
+            mults.push(1);
+        }
+    }
+    (mults, unique)
+}
+
+fn join_ints(v: &[i32]) -> String {
+    v.iter()
+        .map(|x| x.to_string())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn join_reals(v: &[f64]) -> String {
+    v.iter().map(|x| fmt_real(*x)).collect::<Vec<_>>().join(",")
 }
 
 fn walk_loop(model: &Model, first: CoedgeId) -> Result<Vec<(EdgeId, bool)>, KernelError> {

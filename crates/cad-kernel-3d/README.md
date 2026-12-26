@@ -2,11 +2,12 @@
 
 3D CAD geometry kernel for cad-core (Apache-2.0), compiled to WASM.
 
-Phase 5: constant-radius fillets, chamfers, shells, thicken, and planar
-direct-edit cleanup (`draft_face`, `delete_face`, `remove_redundant_edges`,
-`offset_edge` / `offset_face_loop`) on top of Phase 0–4 analytic B-Rep and
-STEP. Variable-radius fillets, multi-edge corner blends, and NURBS stay
-Phase 6+. Entity mapping: `docs/step-mapping.md`.
+Phase 6: NURBS curves/surfaces, loft/sweep/pipe, Coons patch / bridge /
+extend / untrim / CV edits / continuity / project_curve, and STEP
+`B_SPLINE_*` / `RATIONAL_B_SPLINE_*` I/O on top of Phase 0–5 analytic
+B-Rep, booleans, fillets/shells, and STEP. General NURBS–NURBS
+intersection is structured `Unsupported`. Entity mapping:
+`docs/step-mapping.md`.
 
 See `TOLERANCES.md` and `DECISIONS.md`.
 

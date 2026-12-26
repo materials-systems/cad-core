@@ -17,14 +17,14 @@ pub fn kernel3d_version() -> Result<JsValue, JsValue> {
     serde_wasm_bindgen::to_value(&api::version()).map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
-/// List of supported Phase 5 operation names.
+/// List of supported Phase 6 operation names.
 #[wasm_bindgen]
 pub fn kernel3d_capabilities() -> Result<JsValue, JsValue> {
     serde_wasm_bindgen::to_value(&api::capabilities())
         .map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
-/// Evaluate a tagged Phase 5 request `{ op, args }`.
+/// Evaluate a tagged Phase 6 request `{ op, args }`.
 #[wasm_bindgen]
 pub fn kernel3d_eval(input: JsValue) -> Result<JsValue, JsValue> {
     let req: ops::Request = serde_wasm_bindgen::from_value(input)

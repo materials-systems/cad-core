@@ -1,20 +1,19 @@
 //! Geometry layer: curves (shared crate) and surfaces.
 //!
-//! Phase 2: planes plus analytic Cylinder, Cone, Sphere, and Torus. Edges may
-//! be lines, circles, arcs, or ellipses. NURBS is Phase 6.
+//! Planes, analytic Cylinder/Cone/Sphere/Torus, and NURBS (Phase 6).
 
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
 
 pub use cad_geom_curves::{
     place_on_plane, tessellate_curve2, tessellate_curve3, Arc2, Circle2, CircleLoop, Curve2, Curve3,
-    CurveError, CurveProfile, Domain, Ellipse2, Frame, Line2, Line3, PlaneSketch, Point2, Point3,
-    Polyline2, Polyline3, ProfileLoop, ProfileSegment, SpaceSketch, TessEdge, TessellatedProfile,
-    Vec2, Vec3,
+    CurveError, CurveProfile, Domain, Ellipse2, Frame, Line2, Line3, NurbsCurve2, NurbsCurve3,
+    NurbsSurface, PlaneSketch, Point2, Point3, Polyline2, Polyline3, ProfileLoop, ProfileSegment,
+    SpaceSketch, TessEdge, TessellatedProfile, Vec2, Vec3,
 };
 
 /// Surface supporting a face.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Surface {
     Plane {
         frame: Frame,
@@ -43,6 +42,7 @@ pub enum Surface {
         major_radius: f64,
         minor_radius: f64,
     },
+    Nurbs(NurbsSurface),
 }
 
 impl Surface {
@@ -57,15 +57,20 @@ impl Surface {
             | Surface::Cone { frame, .. }
             | Surface::Sphere { frame, .. }
             | Surface::Torus { frame, .. } => *frame,
+            Surface::Nurbs(s) => nurbs_local_frame(s),
         }
     }
 
     pub fn is_planar(&self) -> bool {
-        matches!(self, Surface::Plane { .. })
+        match self {
+            Surface::Plane { .. } => true,
+            Surface::Nurbs(s) => s.is_planar(1e-6),
+            _ => false,
+        }
     }
 
     pub fn eval(&self, u: f64, v: f64) -> Point3 {
-        match *self {
+        match self {
             Surface::Plane { frame } => frame.to_world(Point2::new(u, v)),
             Surface::Cylinder { frame, radius } => {
                 frame.origin
@@ -91,7 +96,7 @@ impl Surface {
             } => {
                 // u azimuth, v polar [0, π]: (sin v cos u, sin v sin u, cos v)
                 let sv = v.sin();
-                center
+                *center
                     + frame.x_dir * (radius * sv * u.cos())
                     + frame.y_dir * (radius * sv * u.sin())
                     + frame.z_dir * (radius * v.cos())
@@ -107,13 +112,14 @@ impl Surface {
                     + frame.y_dir * (rho * u.sin())
                     + frame.z_dir * (minor_radius * v.sin())
             }
+            Surface::Nurbs(s) => s.eval(u, v),
         }
     }
 
     /// Unit outward-style normal of the parametrisation (not yet flipped by
     /// face orientation).
     pub fn normal(&self, u: f64, v: f64) -> Vec3 {
-        match *self {
+        match self {
             Surface::Plane { frame } => frame.z_dir,
             Surface::Cylinder { frame, .. } => {
                 (frame.x_dir * u.cos() + frame.y_dir * u.sin())
@@ -135,7 +141,7 @@ impl Surface {
                 frame: _,
             } => {
                 let p = self.eval(u, v);
-                ((p - center) / radius).normalized().unwrap_or(Vec3::Z)
+                ((p - *center) / *radius).normalized().unwrap_or(Vec3::Z)
             }
             Surface::Torus {
                 frame,
@@ -146,8 +152,24 @@ impl Surface {
                 + frame.z_dir * v.sin())
             .normalized()
             .unwrap_or(frame.x_dir),
+            Surface::Nurbs(s) => s.normal(u, v),
         }
     }
+}
+
+fn nurbs_local_frame(s: &NurbsSurface) -> Frame {
+    let (u0, _) = s.domain_u();
+    let (v0, _) = s.domain_v();
+    let d = s.eval_ders(u0, v0, 1);
+    let x = d.du.normalized().unwrap_or(Vec3::X);
+    let z = s.normal(u0, v0);
+    let y = z.cross(x);
+    Frame::from_origin_xy(d.p, x, y).unwrap_or(Frame {
+        origin: d.p,
+        x_dir: x,
+        y_dir: y,
+        z_dir: z,
+    })
 }
 
 fn frame_arrays(frame: Frame) -> ([f64; 3], [f64; 3], [f64; 3], [f64; 3]) {
@@ -209,6 +231,15 @@ pub enum SurfaceRec {
         major_radius: f64,
         minor_radius: f64,
     },
+    Nurbs {
+        degree_u: u32,
+        degree_v: u32,
+        knots_u: Vec<f64>,
+        knots_v: Vec<f64>,
+        /// Row-major control net: `ctrl[v][u]` as `[x,y,z]`.
+        control_points: Vec<Vec<[f64; 3]>>,
+        weights: Vec<Vec<f64>>,
+    },
 }
 
 impl SurfaceRec {
@@ -269,6 +300,53 @@ impl SurfaceRec {
         }
     }
 
+    pub fn nurbs(s: NurbsSurface) -> Self {
+        Self::Nurbs {
+            degree_u: s.degree_u as u32,
+            degree_v: s.degree_v as u32,
+            knots_u: s.knots_u,
+            knots_v: s.knots_v,
+            control_points: s
+                .control_points
+                .iter()
+                .map(|row| row.iter().map(|p| [p.x, p.y, p.z]).collect())
+                .collect(),
+            weights: s.weights,
+        }
+    }
+
+    pub fn as_nurbs(&self) -> Option<NurbsSurface> {
+        match self {
+            Self::Nurbs {
+                degree_u,
+                degree_v,
+                knots_u,
+                knots_v,
+                control_points,
+                weights,
+            } => {
+                let net: Vec<Vec<Point3>> = control_points
+                    .iter()
+                    .map(|row| {
+                        row.iter()
+                            .map(|p| Point3::new(p[0], p[1], p[2]))
+                            .collect()
+                    })
+                    .collect();
+                NurbsSurface::new(
+                    *degree_u as usize,
+                    *degree_v as usize,
+                    knots_u.clone(),
+                    knots_v.clone(),
+                    net,
+                    Some(weights.clone()),
+                )
+                .ok()
+            }
+            _ => None,
+        }
+    }
+
     pub fn frame(&self) -> Frame {
         match self {
             SurfaceRec::Plane {
@@ -305,11 +383,19 @@ impl SurfaceRec {
                 z_dir,
                 ..
             } => frame_from_arrays(*origin, *x_dir, *y_dir, *z_dir),
+            SurfaceRec::Nurbs { .. } => self
+                .as_nurbs()
+                .map(|s| nurbs_local_frame(&s))
+                .unwrap_or(Frame::world_xy()),
         }
     }
 
     pub fn is_planar(&self) -> bool {
-        matches!(self, SurfaceRec::Plane { .. })
+        match self {
+            SurfaceRec::Plane { .. } => true,
+            SurfaceRec::Nurbs { .. } => self.as_nurbs().map(|s| s.is_planar(1e-6)).unwrap_or(false),
+            _ => false,
+        }
     }
 
     pub fn as_surface(&self) -> Surface {
@@ -346,6 +432,16 @@ impl SurfaceRec {
                 major_radius: *major_radius,
                 minor_radius: *minor_radius,
             },
+            SurfaceRec::Nurbs { .. } => Surface::Nurbs(
+                self.as_nurbs()
+                    .unwrap_or_else(|| NurbsSurface::bilinear(
+                        Point3::ORIGIN,
+                        Point3::new(1.0, 0.0, 0.0),
+                        Point3::new(0.0, 1.0, 0.0),
+                        Point3::new(1.0, 1.0, 0.0),
+                    )
+                    .expect("fallback bilinear")),
+            ),
         }
     }
 
@@ -370,6 +466,34 @@ impl SurfaceRec {
                 minor_radius,
                 ..
             } => Self::torus(frame, *major_radius, *minor_radius),
+            SurfaceRec::Nurbs { .. } => {
+                if let Some(s) = self.as_nurbs() {
+                    let f0 = nurbs_local_frame(&s);
+                    let t = |p: Point3| {
+                        let d = p - f0.origin;
+                        frame.origin + frame.x_dir * d.dot(f0.x_dir) + frame.y_dir * d.dot(f0.y_dir)
+                            + frame.z_dir * d.dot(f0.z_dir)
+                    };
+                    let net: Vec<Vec<Point3>> = s
+                        .control_points
+                        .iter()
+                        .map(|row| row.iter().copied().map(t).collect())
+                        .collect();
+                    match NurbsSurface::new(
+                        s.degree_u,
+                        s.degree_v,
+                        s.knots_u,
+                        s.knots_v,
+                        net,
+                        Some(s.weights),
+                    ) {
+                        Ok(ns) => Self::nurbs(ns),
+                        Err(_) => self.clone(),
+                    }
+                } else {
+                    self.clone()
+                }
+            }
         }
     }
 }
@@ -405,6 +529,12 @@ pub enum CurveRec {
         z_dir: [f64; 3],
         x_radius: f64,
         y_radius: f64,
+    },
+    Nurbs {
+        degree: u32,
+        knots: Vec<f64>,
+        control_points: Vec<[f64; 3]>,
+        weights: Vec<f64>,
     },
 }
 
@@ -472,6 +602,33 @@ impl CurveRec {
         }
     }
 
+    pub fn nurbs(c: &NurbsCurve3) -> Self {
+        Self::Nurbs {
+            degree: c.degree as u32,
+            knots: c.knots.clone(),
+            control_points: c.control_points.iter().map(|p| [p.x, p.y, p.z]).collect(),
+            weights: c.weights.clone(),
+        }
+    }
+
+    pub fn as_nurbs(&self) -> Option<NurbsCurve3> {
+        match self {
+            Self::Nurbs {
+                degree,
+                knots,
+                control_points,
+                weights,
+            } => {
+                let pts: Vec<Point3> = control_points
+                    .iter()
+                    .map(|p| Point3::new(p[0], p[1], p[2]))
+                    .collect();
+                NurbsCurve3::new(*degree as usize, knots.clone(), pts, Some(weights.clone())).ok()
+            }
+            _ => None,
+        }
+    }
+
     pub fn frame(&self) -> Option<Frame> {
         match self {
             CurveRec::Line { .. } => None,
@@ -496,6 +653,7 @@ impl CurveRec {
                 z_dir,
                 ..
             } => Some(frame_from_arrays(*origin, *x_dir, *y_dir, *z_dir)),
+            CurveRec::Nurbs { .. } => None,
         }
     }
 
@@ -504,6 +662,7 @@ impl CurveRec {
             CurveRec::Circle { .. } | CurveRec::Ellipse { .. } => true,
             CurveRec::Arc { sweep, .. } => sweep.abs() >= TAU - 1e-12,
             CurveRec::Line { .. } => false,
+            CurveRec::Nurbs { .. } => self.as_nurbs().map(|c| c.is_closed()).unwrap_or(false),
         }
     }
 
@@ -530,6 +689,10 @@ impl CurveRec {
                 let f = self.frame().unwrap();
                 f.origin + f.x_dir * (x_radius * t.cos()) + f.y_dir * (y_radius * t.sin())
             }
+            CurveRec::Nurbs { .. } => self
+                .as_nurbs()
+                .map(|c| c.eval(t))
+                .unwrap_or(Point3::ORIGIN),
         }
     }
 
@@ -589,7 +752,134 @@ impl CurveRec {
                 );
                 (min, max)
             }
+            CurveRec::Nurbs { control_points, .. } => {
+                let mut min = Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
+                let mut max = Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+                for p in control_points {
+                    min.x = min.x.min(p[0]);
+                    min.y = min.y.min(p[1]);
+                    min.z = min.z.min(p[2]);
+                    max.x = max.x.max(p[0]);
+                    max.y = max.y.max(p[1]);
+                    max.z = max.z.max(p[2]);
+                }
+                let _ = (t0, t1);
+                (min, max)
+            }
         }
+    }
+}
+
+/// JSON-friendly 3D curve for sweep/pipe spines and projection.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Curve3Dto {
+    Line {
+        origin: [f64; 3],
+        direction: [f64; 3],
+    },
+    Circle {
+        origin: [f64; 3],
+        x_dir: [f64; 3],
+        y_dir: [f64; 3],
+        z_dir: [f64; 3],
+        radius: f64,
+    },
+    Arc {
+        origin: [f64; 3],
+        x_dir: [f64; 3],
+        y_dir: [f64; 3],
+        z_dir: [f64; 3],
+        radius: f64,
+        start_angle: f64,
+        sweep: f64,
+    },
+    Nurbs {
+        degree: u32,
+        knots: Vec<f64>,
+        control_points: Vec<[f64; 3]>,
+        #[serde(default)]
+        weights: Vec<f64>,
+    },
+}
+
+impl Curve3Dto {
+    pub fn to_nurbs(&self) -> Result<NurbsCurve3, CurveError> {
+        match self {
+            Curve3Dto::Line { origin, direction } => {
+                let o = Point3::new(origin[0], origin[1], origin[2]);
+                let d = Vec3::new(direction[0], direction[1], direction[2]);
+                NurbsCurve3::from_line(o, o + d)
+            }
+            Curve3Dto::Circle {
+                origin,
+                x_dir,
+                y_dir,
+                z_dir,
+                radius,
+            } => {
+                let frame = frame_from_arrays(*origin, *x_dir, *y_dir, *z_dir);
+                NurbsCurve3::circle(frame, *radius)
+            }
+            Curve3Dto::Arc {
+                origin,
+                x_dir,
+                y_dir,
+                z_dir,
+                radius,
+                start_angle,
+                sweep,
+            } => {
+                let frame = frame_from_arrays(*origin, *x_dir, *y_dir, *z_dir);
+                let n = 16.max((sweep.abs() / 0.2).ceil() as usize);
+                let mut pts = Vec::with_capacity(n + 1);
+                for i in 0..=n {
+                    let t = start_angle + sweep * (i as f64 / n as f64);
+                    pts.push(
+                        frame.origin
+                            + frame.x_dir * (radius * t.cos())
+                            + frame.y_dir * (radius * t.sin()),
+                    );
+                }
+                NurbsCurve3::interpolate(&pts)
+            }
+            Curve3Dto::Nurbs {
+                degree,
+                knots,
+                control_points,
+                weights,
+            } => {
+                let pts: Vec<Point3> = control_points
+                    .iter()
+                    .map(|p| Point3::new(p[0], p[1], p[2]))
+                    .collect();
+                let w = if weights.is_empty() {
+                    None
+                } else {
+                    Some(weights.clone())
+                };
+                NurbsCurve3::new(*degree as usize, knots.clone(), pts, w)
+            }
+        }
+    }
+
+    pub fn param_range(&self) -> Result<(f64, f64), CurveError> {
+        match self {
+            Curve3Dto::Line { .. } => Ok((0.0, 1.0)),
+            Curve3Dto::Circle { .. } => Ok((0.0, TAU)),
+            Curve3Dto::Arc {
+                start_angle, sweep, ..
+            } => Ok((*start_angle, start_angle + sweep)),
+            Curve3Dto::Nurbs { .. } => Ok(self.to_nurbs()?.param_range()),
+        }
+    }
+
+    pub fn eval(&self, t: f64) -> Result<Point3, CurveError> {
+        Ok(self.to_nurbs()?.eval(t))
+    }
+
+    pub fn deriv(&self, t: f64) -> Result<Vec3, CurveError> {
+        Ok(self.to_nurbs()?.deriv(t))
     }
 }
 
@@ -616,6 +906,12 @@ pub enum Curve2Dto {
         x_radius: f64,
         y_radius: f64,
         rotation: f64,
+    },
+    Nurbs {
+        degree: u32,
+        knots: Vec<f64>,
+        control_points: Vec<[f64; 2]>,
+        weights: Vec<f64>,
     },
 }
 
@@ -651,6 +947,28 @@ impl Curve2Dto {
                 *y_radius,
                 *rotation,
             ),
+            Curve2Dto::Nurbs {
+                degree,
+                knots,
+                control_points,
+                weights,
+            } => {
+                let pts: Vec<Point2> = control_points
+                    .iter()
+                    .map(|p| Point2::new(p[0], p[1]))
+                    .collect();
+                let w = if weights.is_empty() {
+                    None
+                } else {
+                    Some(weights.clone())
+                };
+                Ok(Curve2::Nurbs(NurbsCurve2::new(
+                    *degree as usize,
+                    knots.clone(),
+                    pts,
+                    w,
+                )?))
+            }
         }
     }
 
@@ -675,6 +993,12 @@ impl Curve2Dto {
                 x_radius: e.x_radius,
                 y_radius: e.y_radius,
                 rotation: e.rotation,
+            },
+            Curve2::Nurbs(c) => Curve2Dto::Nurbs {
+                degree: c.degree as u32,
+                knots: c.knots.clone(),
+                control_points: c.control_points.iter().map(|p| [p.x, p.y]).collect(),
+                weights: c.weights.clone(),
             },
         }
     }

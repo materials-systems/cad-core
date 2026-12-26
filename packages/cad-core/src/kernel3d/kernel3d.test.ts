@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
- * Phase 5 3D kernel WASM: version, capabilities, eval(extrude), booleans,
- * imprint, split-body, cut, STEP, plus fillet / chamfer / shell / thicken
- * / draft / delete-face / redundant-edge cleanup.
+ * Phase 6 3D kernel WASM: version, capabilities, eval(extrude), booleans,
+ * imprint, split-body, cut, STEP, fillet / chamfer / shell / thicken
+ * / draft / delete-face / redundant-edge cleanup, plus NURBS loft / sweep / pipe.
  * The editor still uses OCCT as the default 3D backend; this module is
  * not wired into modelling commands.
  *
@@ -84,14 +84,14 @@ function checkModel(model: unknown) {
   return asRecord(kernel3d_eval({ op: "geometry_check", args: { model } }));
 }
 
-describe("cad-kernel-3d WASM (Phase 5)", () => {
-  it("reports api version 5", () => {
+describe("cad-kernel-3d WASM (Phase 6)", () => {
+  it("reports api version 6", () => {
     const v = asRecord(kernel3d_version());
-    expect(v.api).toBe(5);
+    expect(v.api).toBe(6);
     expect(v.crate).toBe("0.1.0");
   });
 
-  it("lists Phase 5 finishing ops and omits nurbs", () => {
+  it("lists Phase 6 NURBS ops", () => {
     const caps = kernel3d_capabilities() as string[];
     for (const op of [
       "extrude",
@@ -123,10 +123,23 @@ describe("cad-kernel-3d WASM (Phase 5)", () => {
       "remove_redundant_edges",
       "offset_edge",
       "offset_face_loop",
+      "loft",
+      "sweep",
+      "pipe",
+      "patch",
+      "bridge",
+      "extend_surface",
+      "untrim_face",
+      "move_control_point",
+      "insert_knot",
+      "raise_degree",
+      "rebuild",
+      "continuity",
+      "project_curve",
+      "nurbs",
     ]) {
       expect(caps).toContain(op);
     }
-    expect(caps.some((c) => c.includes("nurbs"))).toBe(false);
   });
 
   it("extrudes a 60×40×20 box via kernel3d_eval", () => {
@@ -484,5 +497,60 @@ describe("cad-kernel-3d WASM (Phase 5)", () => {
     expect(check.watertight).toBe(true);
     expect(check.volume).toBeCloseTo(48_000, 1);
     expect(listOf(asRecord(merged.model).faces).length).toBeLessThanOrEqual(n0 + 1);
+  });
+
+  it("lofts two 60×40 rectangles to a 48000 mm³ solid", () => {
+    const resp = asRecord(
+      kernel3d_eval({
+        op: "loft",
+        args: {
+          feature_id: "loft-1",
+          smooth: false,
+          cap: true,
+          profiles: [
+            {
+              frame: {
+                origin: [0, 0, 0],
+                x_dir: [1, 0, 0],
+                y_dir: [0, 1, 0],
+                z_dir: [0, 0, 1],
+              },
+              outer: { points: [[0, 0], [60, 0], [60, 40], [0, 40]] },
+            },
+            {
+              frame: {
+                origin: [0, 0, 20],
+                x_dir: [1, 0, 0],
+                y_dir: [0, 1, 0],
+                z_dir: [0, 0, 1],
+              },
+              outer: { points: [[0, 0], [60, 0], [60, 40], [0, 40]] },
+            },
+          ],
+        },
+      }),
+    );
+    const check = checkModel(resp.model);
+    expect(check.watertight).toBe(true);
+    expect(check.volume).toBeCloseTo(48_000, 1);
+    expect(check.face_count).toBe(6);
+  });
+
+  it("pipes a Ø20 circle along a 20 mm line near π r² L", () => {
+    const resp = asRecord(
+      kernel3d_eval({
+        op: "pipe",
+        args: {
+          feature_id: "pipe-1",
+          path: { kind: "line", origin: [0, 0, 0], direction: [0, 0, 20] },
+          radius: 10,
+          cap: true,
+        },
+      }),
+    );
+    const check = checkModel(resp.model);
+    expect(check.watertight).toBe(true);
+    const expectVol = Math.PI * 100 * 20;
+    expect(Math.abs(Number(check.volume) - expectVol) / expectVol).toBeLessThan(0.08);
   });
 });
