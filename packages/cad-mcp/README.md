@@ -12,6 +12,9 @@ Dimension entities accept an optional `tolerance` (`none`, `symmetric`,
 `deviation`, `limits`, `fit`). Fit designations are user-entered labels;
 this package does not look up ISO 286 tables.
 
+`gdtFrame` and `datumTag` add ISO 1101 / ASME Y14.5 feature control frames
+and datum letters. Drawings without them are unchanged.
+
 Operations:
 
 - `help` / `spec`

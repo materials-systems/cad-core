@@ -9,6 +9,8 @@ export function explodeEntity(e: CadEntity): CadEntity[] {
     e.type === "line" ||
     e.type === "arc" ||
     e.type === "dimension" ||
+    e.type === "gdtFrame" ||
+    e.type === "datumTag" ||
     e.type === "text"
   ) {
     return [e];

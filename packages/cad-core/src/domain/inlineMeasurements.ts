@@ -403,6 +403,9 @@ export function measurementsForEntity(
         linear(e.id, "length", "Length", len, e.from, e.to, editable),
       ];
     }
+    case "gdtFrame":
+    case "datumTag":
+      return [];
     case "polyline": {
       const segs = polylineSegments(e);
       if (segs.length === 0) return aabbSizeCallouts(e.id, entityBounds(e), false);

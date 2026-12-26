@@ -161,6 +161,10 @@ function entityGeomKey(e: CadEntity): string {
       return `A:${e.center.x},${e.center.y},${e.radius},${e.startAngle},${e.endAngle},${e.ccw ? 1 : 0}`;
     case "dimension":
       return `D:${e.from.x},${e.from.y},${e.to.x},${e.to.y}`;
+    case "gdtFrame":
+      return `G:${e.origin.x},${e.origin.y}:${e.characteristic}:${e.value}`;
+    case "datumTag":
+      return `DT:${e.origin.x},${e.origin.y}:${e.letter}`;
     case "text":
       return `T:${e.origin.x},${e.origin.y}:${e.content}:${e.heightMm}`;
     case "spline":

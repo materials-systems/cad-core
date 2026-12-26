@@ -6,6 +6,7 @@
 import { distPointToArc } from "../domain/arcs";
 import { samplePolylineVertices } from "../domain/bulge";
 import { distPointToEllipse, distPointToPill } from "../domain/ellipsePill";
+import { distPointToGdt, gdtLayout } from "../domain/gdt";
 import { sampleCatmullRom } from "../domain/spline";
 import type { CadEntity, Vec2 } from "../domain/types";
 
@@ -68,6 +69,9 @@ export const tsKernel: KernelAdapter = {
       }
       case "dimension":
         return distToSegment(point, entity.from, entity.to);
+      case "gdtFrame":
+      case "datumTag":
+        return distPointToGdt(point, gdtLayout(entity));
       case "polyline": {
         const verts = samplePolylineVertices(
           entity.vertices,

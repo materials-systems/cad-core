@@ -1,4 +1,9 @@
 import { formatDimensionDxfText } from "../domain/dimensionTolerance";
+import {
+  GDT_FALLBACK_LAYER,
+  formatGdtDxfText,
+  gdtLayout,
+} from "../domain/gdt";
 import { visibleEntities } from "../domain/document";
 import { samplePill } from "../domain/ellipsePill";
 import { computeSheetFrame, normalizeSheetFrameStyle } from "../domain/sheetFrame";
@@ -278,6 +283,107 @@ export function documentToDxf(doc: CadDocument): string {
         "50",
         n(e.rotationDeg ?? 0),
       );
+    } else if (e.type === "gdtFrame" || e.type === "datumTag") {
+      const ang = ((e.rotationDeg ?? 0) * Math.PI) / 180;
+      push(
+        lines,
+        "0",
+        "TOLERANCE",
+        "8",
+        layer,
+        "6",
+        lt,
+        "10",
+        n(e.origin.x),
+        "20",
+        n(e.origin.y),
+        "30",
+        "0",
+        "11",
+        n(Math.cos(ang)),
+        "21",
+        n(Math.sin(ang)),
+        "31",
+        "0",
+        "1",
+        formatGdtDxfText(e),
+      );
+      const layout = gdtLayout(e);
+      for (const s of layout.segs) {
+        push(
+          lines,
+          "0",
+          "LINE",
+          "8",
+          GDT_FALLBACK_LAYER,
+          "6",
+          "CONTINUOUS",
+          "10",
+          n(s.a.x),
+          "20",
+          n(s.a.y),
+          "30",
+          "0",
+          "11",
+          n(s.b.x),
+          "21",
+          n(s.b.y),
+          "31",
+          "0",
+        );
+      }
+      for (const poly of layout.polys) {
+        const pts = poly.points;
+        const nPts = poly.closed ? pts.length : Math.max(0, pts.length - 1);
+        for (let i = 0; i < nPts; i++) {
+          const a = pts[i]!;
+          const b = pts[(i + 1) % pts.length]!;
+          push(
+            lines,
+            "0",
+            "LINE",
+            "8",
+            GDT_FALLBACK_LAYER,
+            "6",
+            "CONTINUOUS",
+            "10",
+            n(a.x),
+            "20",
+            n(a.y),
+            "30",
+            "0",
+            "11",
+            n(b.x),
+            "21",
+            n(b.y),
+            "31",
+            "0",
+          );
+        }
+      }
+      for (const g of layout.glyphs) {
+        push(
+          lines,
+          "0",
+          "TEXT",
+          "8",
+          GDT_FALLBACK_LAYER,
+          "6",
+          "CONTINUOUS",
+          "10",
+          n(g.at.x),
+          "20",
+          n(g.at.y),
+          "30",
+          "0",
+          "40",
+          n(g.height),
+          "1",
+          g.text,
+          "50",
+          n(g.rotationDeg),
+        );
+      }
     } else if (e.type === "spline" && e.controlPoints.length >= 2) {
       const pts = e.controlPoints;
       const closed = e.closed ? 1 : 0;

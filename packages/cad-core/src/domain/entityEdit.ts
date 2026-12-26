@@ -267,6 +267,8 @@ export function entityCentroid(e: CadEntity): Vec2 {
       };
     case "dimension":
       return mid(e.from, e.to);
+    case "gdtFrame":
+    case "datumTag":
     case "text":
       return { ...e.origin };
     case "polyline": {
@@ -379,6 +381,40 @@ export function fieldsForEntity(e: CadEntity): EntityField[] {
           value: hypotVec(e.from, e.to),
         },
         { id: "offset", label: "Offset", kind: "signed", value: e.offset },
+      ];
+    case "gdtFrame":
+      return [
+        { id: "originX", label: "X", kind: "signed", value: e.origin.x },
+        { id: "originY", label: "Y", kind: "signed", value: e.origin.y },
+        {
+          id: "heightMm",
+          label: "Height",
+          kind: "length",
+          value: e.heightMm ?? 7,
+        },
+        {
+          id: "rotationDeg",
+          label: "Rotation",
+          kind: "angle",
+          value: e.rotationDeg ?? 0,
+        },
+      ];
+    case "datumTag":
+      return [
+        { id: "originX", label: "X", kind: "signed", value: e.origin.x },
+        { id: "originY", label: "Y", kind: "signed", value: e.origin.y },
+        {
+          id: "heightMm",
+          label: "Height",
+          kind: "length",
+          value: e.heightMm ?? 7,
+        },
+        {
+          id: "rotationDeg",
+          label: "Rotation",
+          kind: "angle",
+          value: e.rotationDeg ?? 0,
+        },
       ];
     case "text":
       return [
@@ -497,6 +533,30 @@ export function applyEntityField(
         return next ? { ...e, from: next.start, to: next.end } : null;
       }
       if (fieldId === "offset") return { ...e, offset: value };
+      return null;
+    }
+    case "gdtFrame": {
+      if (fieldId === "originX") return { ...e, origin: { ...e.origin, x: value } };
+      if (fieldId === "originY") return { ...e, origin: { ...e.origin, y: value } };
+      if (fieldId === "value") {
+        if (value <= 0) return null;
+        return { ...e, value };
+      }
+      if (fieldId === "heightMm") {
+        if (value <= 0) return null;
+        return { ...e, heightMm: value };
+      }
+      if (fieldId === "rotationDeg") return { ...e, rotationDeg: value };
+      return null;
+    }
+    case "datumTag": {
+      if (fieldId === "originX") return { ...e, origin: { ...e.origin, x: value } };
+      if (fieldId === "originY") return { ...e, origin: { ...e.origin, y: value } };
+      if (fieldId === "heightMm") {
+        if (value <= 0) return null;
+        return { ...e, heightMm: value };
+      }
+      if (fieldId === "rotationDeg") return { ...e, rotationDeg: value };
       return null;
     }
     case "text": {
@@ -651,6 +711,8 @@ export function handlesForEntity(e: CadEntity): EditHandle[] {
         handle(e, `${id}:from`, "point", "from", e.from, "grab"),
         handle(e, `${id}:to`, "point", "to", e.to, "grab"),
       ];
+    case "gdtFrame":
+    case "datumTag":
     case "text":
       return [handle(e, `${id}:origin`, "point", "origin", e.origin, "move")];
   }

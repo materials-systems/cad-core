@@ -1,4 +1,10 @@
 import { parseToleranceFromDimensionText } from "../domain/dimensionTolerance";
+import {
+  GDT_FALLBACK_LAYER,
+  GDT_HEIGHT_MM,
+  isGdtCharacteristic,
+  parseGdtDxfText,
+} from "../domain/gdt";
 import { DEFAULT_LAYER_COLOR, addEntity, createDefaultDocument } from "../domain/document";
 import { newId } from "../domain/ids";
 import { DIM_OFFSET_MM } from "../domain/dimensionDraw";
@@ -85,6 +91,7 @@ const MAPPED_TYPES = new Set([
   "TEXT",
   "MTEXT",
   "DIMENSION",
+  "TOLERANCE",
   "INSERT",
   "ELLIPSE",
   "VERTEX",
@@ -346,6 +353,10 @@ function addRecords(
     explodeInsert(ctx, rec, xf);
     return ctx.doc;
   }
+  const layerName = (firstValue(rec, 8) ?? "0").trim() || "0";
+  if (layerName.toUpperCase() === GDT_FALLBACK_LAYER) {
+    return ctx.doc;
+  }
   const mapped = mapEntity(ctx, rec, xf);
   if (mapped) {
     ctx.doc = addEntity(ctx.doc, mapped);
@@ -539,6 +550,10 @@ function mapEntity(
 
   if (type === "DIMENSION") {
     return mapDimension(ctx, rec, base, scaled, s);
+  }
+
+  if (type === "TOLERANCE") {
+    return mapTolerance(ctx, rec, base, scaled, xf, s);
   }
 
   if (type === "ELLIPSE") {
@@ -792,6 +807,74 @@ function mapEllipse(
     center: scaled(center),
     radiusX: swap ? ry : rx,
     radiusY: swap ? rx : ry,
+  };
+}
+
+function mapTolerance(
+  ctx: MapCtx,
+  rec: DxfPair[],
+  base: { id: string; layerId: string; lineStyle?: LineStyle },
+  scaled: (p: Vec2) => Vec2,
+  xf: InsertXform,
+  s: number,
+): CadEntity | null {
+  const origin = pointCodes(rec, 10, 20);
+  const payload = (firstValue(rec, 1) ?? "").trim();
+  const parsed = parseGdtDxfText(payload);
+  if (!origin || !parsed) {
+    ctx.skip("TOLERANCE");
+    ctx.notes.push("Skipped TOLERANCE without a parseable feature-control payload");
+    return null;
+  }
+  const dir = pointCodes(rec, 11, 21);
+  const fromDir =
+    dir && (Math.abs(dir.x) > 1e-12 || Math.abs(dir.y) > 1e-12)
+      ? (Math.atan2(dir.y, dir.x) * 180) / Math.PI
+      : 0;
+  const rotationDeg = fromDir + xf.rotDeg;
+  const heightRaw = firstValue(rec, 40);
+  const heightFromGroup =
+    heightRaw != null ? pairNum(heightRaw) * s * Math.abs(xf.sy) : undefined;
+  const heightMm =
+    parsed.heightMm && parsed.heightMm > 0
+      ? parsed.heightMm * s * Math.abs(xf.sy)
+      : heightFromGroup && heightFromGroup > 0
+        ? heightFromGroup
+        : GDT_HEIGHT_MM;
+  if (parsed.kind === "datumTag") {
+    const letter = (parsed.letter ?? "").trim();
+    if (!letter) {
+      ctx.skip("TOLERANCE");
+      return null;
+    }
+    return {
+      ...base,
+      type: "datumTag",
+      origin: scaled(origin),
+      letter,
+      heightMm,
+      ...(Math.abs(rotationDeg) > 1e-9 ? { rotationDeg } : {}),
+      ...(parsed.filled === false ? { filled: false } : {}),
+    };
+  }
+  if (!isGdtCharacteristic(parsed.characteristic) || parsed.value == null) {
+    ctx.skip("TOLERANCE");
+    ctx.notes.push("Skipped TOLERANCE without a known characteristic or value");
+    return null;
+  }
+  return {
+    ...base,
+    type: "gdtFrame",
+    origin: scaled(origin),
+    characteristic: parsed.characteristic,
+    value: parsed.value,
+    heightMm,
+    ...(Math.abs(rotationDeg) > 1e-9 ? { rotationDeg } : {}),
+    ...(parsed.diameter ? { diameter: true } : {}),
+    ...(parsed.materialCondition ? { materialCondition: parsed.materialCondition } : {}),
+    ...(parsed.primary ? { primary: parsed.primary } : {}),
+    ...(parsed.secondary ? { secondary: parsed.secondary } : {}),
+    ...(parsed.tertiary ? { tertiary: parsed.tertiary } : {}),
   };
 }
 

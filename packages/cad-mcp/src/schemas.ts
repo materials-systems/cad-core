@@ -51,6 +51,28 @@ export const dimensionTolerance = z
     }
   });
 
+export const gdtCharacteristic = z.enum([
+  "straightness",
+  "flatness",
+  "circularity",
+  "cylindricity",
+  "profileOfLine",
+  "profileOfSurface",
+  "angularity",
+  "parallelism",
+  "perpendicularity",
+  "position",
+  "concentricity",
+  "symmetry",
+  "circularRunout",
+  "totalRunout",
+]);
+export const gdtMaterialCondition = z.enum(["mmc", "lmc"]);
+export const gdtDatumRef = z.object({
+  letter: z.string().min(1),
+  materialCondition: gdtMaterialCondition.optional(),
+});
+
 export const entityDraft = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("line"),
@@ -114,6 +136,29 @@ export const entityDraft = z.discriminatedUnion("type", [
     height: z.number(),
     layer: z.string().optional(),
     lineStyle,
+  }),
+  z.object({
+    type: z.literal("gdtFrame"),
+    origin: vec2,
+    characteristic: gdtCharacteristic,
+    value: z.number().positive(),
+    diameter: z.boolean().optional(),
+    materialCondition: gdtMaterialCondition.optional(),
+    primary: gdtDatumRef.optional(),
+    secondary: gdtDatumRef.optional(),
+    tertiary: gdtDatumRef.optional(),
+    rotationDeg: z.number().optional(),
+    heightMm: z.number().positive().optional(),
+    layer: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal("datumTag"),
+    origin: vec2,
+    letter: z.string().min(1),
+    rotationDeg: z.number().optional(),
+    heightMm: z.number().positive().optional(),
+    filled: z.boolean().optional(),
+    layer: z.string().optional(),
   }),
 ]);
 

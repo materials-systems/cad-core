@@ -50,6 +50,10 @@ export function pointOnEntity(e: CadEntity, role: string): Vec2 | null {
       if (role === "from") return { ...e.from };
       if (role === "to") return { ...e.to };
       return null;
+    case "gdtFrame":
+    case "datumTag":
+      if (role === "origin") return { ...e.origin };
+      return null;
     case "polyline": {
       const m = /^v(\d+)$/.exec(role);
       if (!m) return null;
@@ -96,6 +100,10 @@ export function setPoint(e: CadEntity, role: string, p: Vec2): CadEntity | null 
     case "dimension":
       if (role === "from") return { ...e, from: { ...p } };
       if (role === "to") return { ...e, to: { ...p } };
+      return null;
+    case "gdtFrame":
+    case "datumTag":
+      if (role === "origin") return { ...e, origin: { ...p } };
       return null;
     case "polyline": {
       const m = /^v(\d+)$/.exec(role);
@@ -161,6 +169,9 @@ function rolesForEntity(e: CadEntity): string[] {
       return ["v0", "v1", "v2", "v3"];
     case "dimension":
       return ["from", "to"];
+    case "gdtFrame":
+    case "datumTag":
+      return ["origin"];
     case "polyline":
       return e.vertices.map((_, i) => `v${i}`);
     case "text":

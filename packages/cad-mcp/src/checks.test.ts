@@ -39,6 +39,7 @@ describe("operation check report", () => {
       "open-outlines",
       "dimension-value",
       "tolerance-invalid",
+      "gdt-invalid",
       "duplicate-entities",
     ]);
     for (const r of created.checks.reports) {

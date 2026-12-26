@@ -35,10 +35,14 @@ import {
   entityAcceptsMaterial,
   resolveEntityMaterial,
 } from "../domain/materials";
+import { GDT_CHARACTERISTICS, normalizeDatumLetter } from "../domain/gdt";
 import type {
   CadConstraint,
   CadEntity,
   DimensionTolerance,
+  GdtCharacteristic,
+  GdtDatumRef,
+  GdtMaterialCondition,
   LineStyle,
   Unit,
 } from "../domain/types";
@@ -324,6 +328,209 @@ function DimensionToleranceFields({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+const GDT_LABEL_KEY: Record<GdtCharacteristic, string> = {
+  straightness: "gdtStraightness",
+  flatness: "gdtFlatness",
+  circularity: "gdtCircularity",
+  cylindricity: "gdtCylindricity",
+  profileOfLine: "gdtProfileOfLine",
+  profileOfSurface: "gdtProfileOfSurface",
+  angularity: "gdtAngularity",
+  parallelism: "gdtParallelism",
+  perpendicularity: "gdtPerpendicularity",
+  position: "gdtPosition",
+  concentricity: "gdtConcentricity",
+  symmetry: "gdtSymmetry",
+  circularRunout: "gdtCircularRunout",
+  totalRunout: "gdtTotalRunout",
+};
+
+function GdtFrameFields({
+  entity,
+  unit,
+}: {
+  entity: Extract<CadEntity, { type: "gdtFrame" }>;
+  unit: Unit;
+}) {
+  const applyEntityUpdate = useCadStore((s) => s.applyEntityUpdate);
+  const msg = useMessages();
+
+  const setRef = (
+    field: "primary" | "secondary" | "tertiary",
+    next: GdtDatumRef | undefined,
+  ) => {
+    applyEntityUpdate({ ...entity, [field]: next });
+  };
+
+  const patchRef = (
+    field: "primary" | "secondary" | "tertiary",
+    letter: string,
+    materialCondition: GdtMaterialCondition | undefined,
+  ) => {
+    const trimmed = normalizeDatumLetter(letter);
+    if (!trimmed) {
+      setRef(field, undefined);
+      return;
+    }
+    setRef(field, {
+      letter: trimmed,
+      ...(materialCondition ? { materialCondition } : {}),
+    });
+  };
+
+  return (
+    <div className="gdt-frame-fields">
+      <PanelField label={msg.ui.gdtCharacteristic} className="px-0">
+        <SelectNative
+          aria-label={msg.ui.gdtCharacteristic}
+          value={entity.characteristic}
+          onChange={(e) =>
+            applyEntityUpdate({
+              ...entity,
+              characteristic: e.target.value as GdtCharacteristic,
+            })
+          }
+        >
+          {GDT_CHARACTERISTICS.map((c) => (
+            <option key={c} value={c}>
+              {msg.ui[GDT_LABEL_KEY[c]] ?? c}
+            </option>
+          ))}
+        </SelectNative>
+      </PanelField>
+      <PanelField label={msg.ui.gdtValue} className="px-0">
+        <DimInput
+          value={entity.value}
+          kind="length"
+          unit={unit}
+          aria-label={msg.ui.gdtValue}
+          onCommit={(parsed) => {
+            if (!(parsed > 0)) return false;
+            applyEntityUpdate({ ...entity, value: parsed });
+            return true;
+          }}
+        />
+      </PanelField>
+      <div className="inspector-pair">
+        <PanelField label={msg.ui.gdtDiameter} className="px-0">
+          <SelectNative
+            aria-label={msg.ui.gdtDiameter}
+            value={entity.diameter ? "yes" : "no"}
+            onChange={(e) =>
+              applyEntityUpdate({
+                ...entity,
+                diameter: e.target.value === "yes" ? true : undefined,
+              })
+            }
+          >
+            <option value="no">{msg.ui.gdtNo}</option>
+            <option value="yes">{msg.ui.gdtYes}</option>
+          </SelectNative>
+        </PanelField>
+        <PanelField label={msg.ui.gdtMaterial} className="px-0">
+          <SelectNative
+            aria-label={msg.ui.gdtMaterial}
+            value={entity.materialCondition ?? "none"}
+            onChange={(e) => {
+              const v = e.target.value;
+              applyEntityUpdate({
+                ...entity,
+                materialCondition:
+                  v === "mmc" || v === "lmc" ? v : undefined,
+              });
+            }}
+          >
+            <option value="none">{msg.ui.gdtMaterialNone}</option>
+            <option value="mmc">{msg.ui.gdtMmc}</option>
+            <option value="lmc">{msg.ui.gdtLmc}</option>
+          </SelectNative>
+        </PanelField>
+      </div>
+      {(
+        [
+          ["primary", entity.primary, msg.ui.gdtPrimary],
+          ["secondary", entity.secondary, msg.ui.gdtSecondary],
+          ["tertiary", entity.tertiary, msg.ui.gdtTertiary],
+        ] as const
+      ).map(([field, ref, label]) => (
+        <div key={field} className="inspector-pair">
+          <PanelField label={label} className="px-0">
+            <Input
+              aria-label={label}
+              value={ref?.letter ?? ""}
+              onChange={(ev) =>
+                patchRef(
+                  field,
+                  ev.target.value,
+                  ref?.materialCondition,
+                )
+              }
+            />
+          </PanelField>
+          <PanelField label={msg.ui.gdtMaterial} className="px-0">
+            <SelectNative
+              aria-label={`${label} ${msg.ui.gdtMaterial}`}
+              value={ref?.materialCondition ?? "none"}
+              disabled={!ref}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (!ref) return;
+                patchRef(
+                  field,
+                  ref.letter,
+                  v === "mmc" || v === "lmc" ? v : undefined,
+                );
+              }}
+            >
+              <option value="none">{msg.ui.gdtMaterialNone}</option>
+              <option value="mmc">{msg.ui.gdtMmc}</option>
+              <option value="lmc">{msg.ui.gdtLmc}</option>
+            </SelectNative>
+          </PanelField>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DatumTagFields({
+  entity,
+}: {
+  entity: Extract<CadEntity, { type: "datumTag" }>;
+}) {
+  const applyEntityUpdate = useCadStore((s) => s.applyEntityUpdate);
+  const msg = useMessages();
+  return (
+    <div className="datum-tag-fields">
+      <PanelField label={msg.ui.gdtLetter} className="px-0">
+        <Input
+          aria-label={msg.ui.gdtLetter}
+          value={entity.letter}
+          onChange={(ev) => {
+            const letter = normalizeDatumLetter(ev.target.value);
+            applyEntityUpdate({ ...entity, letter });
+          }}
+        />
+      </PanelField>
+      <PanelField label={msg.ui.gdtFilled} className="px-0">
+        <SelectNative
+          aria-label={msg.ui.gdtFilled}
+          value={entity.filled === false ? "hollow" : "filled"}
+          onChange={(e) =>
+            applyEntityUpdate({
+              ...entity,
+              filled: e.target.value === "hollow" ? false : undefined,
+            })
+          }
+        >
+          <option value="filled">{msg.ui.gdtFilledSolid}</option>
+          <option value="hollow">{msg.ui.gdtFilledHollow}</option>
+        </SelectNative>
+      </PanelField>
     </div>
   );
 }
@@ -887,6 +1094,10 @@ export function Inspector() {
             {e!.type === "dimension" ? (
               <DimensionToleranceFields entity={e} unit={doc.unit} />
             ) : null}
+            {e!.type === "gdtFrame" ? (
+              <GdtFrameFields entity={e} unit={doc.unit} />
+            ) : null}
+            {e!.type === "datumTag" ? <DatumTagFields entity={e} /> : null}
             {e!.type === "polyline" && (
               <pre>
                 {`${e.vertices.length} verts · ${e.closed ? "closed" : "open"}`}

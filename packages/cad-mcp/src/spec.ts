@@ -30,12 +30,12 @@ export const OPERATION_DESCRIPTIONS: Record<CadOperation, string> = {
   create_drawing:
     "Create a new empty cad-core drawing and make it the current session document.",
   add_entities:
-    "Add 2D entities to the current drawing (line, circle, arc, polyline, spline, text, dimension, rect).",
+    "Add 2D entities to the current drawing (line, circle, arc, polyline, spline, text, dimension, rect, gdtFrame, datumTag).",
   list_entities: "List entities in the current drawing (id, type, layer).",
   set_title_block:
     "Set DIN 6771 title-block fields on the current drawing. Omit fields to leave them unchanged.",
   run_checks:
-    "Run drawing checks: empty title-block fields, entities outside the sheet, nearly-closed open outlines, dimension value mismatches, invalid tolerances, duplicates.",
+    "Run drawing checks: empty title-block fields, entities outside the sheet, nearly-closed open outlines, dimension value mismatches, invalid tolerances, GD&T frames/datums, duplicates.",
   export_drawing:
     "Export the current drawing as JSON, ASCII DXF, or SVG. PDF/STEP/3D are not offered.",
 };
@@ -67,8 +67,10 @@ ENTITYDRAFT (discriminated by type)
   text       origin:{x,y} content heightMm? rotationDeg? layer?
   dimension  from:{x,y} to:{x,y} offset? shownText? tolerance? layer?
   rect       origin:{x,y} width height layer? lineStyle?
+  gdtFrame   origin characteristic value Ø? MMC/LMC? datums? rot? h? layer?
+  datumTag   origin letter rot? h? layer?
   lineStyle = solid|dashed|center     angles = radians
-  tolerance  {kind:none|symmetric|deviation|limits|fit,...} user-entered; no ISO 286 table
+  tolerance  {kind:none|symmetric|deviation|limits|fit} user-entered; no ISO 286 table
 
 CHECKS (\`checks\` JSON after every drawing op)
   outlines.closed[] / .open[]   2D outline entity ids
@@ -76,7 +78,7 @@ CHECKS (\`checks\` JSON after every drawing op)
   outOfSheet | overlaps | dimensionMismatch
     {check, lookedAt, findings[], couldNotCheck?}
   reports[]   full drawing checks (title block, sheet, outlines,
-              dimensions, tolerance-invalid, duplicates) from cad-core
+              dimensions, tolerance-invalid, gdt-invalid, duplicates) from cad-core
   threeD      {ran:false, couldNotCheck:"3D checks out of scope"}
 
 CLI FLAGS

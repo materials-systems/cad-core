@@ -51,6 +51,7 @@ import {
   DIM_TOLERANCE_TEXT_SCALE,
   type DimLabelPieces,
 } from "../domain/dimensionTolerance";
+import { gdtLayout, type GdtLayout } from "../domain/gdt";
 import { constraintAnchor } from "../domain/constraints";
 import { drawSheetFrame } from "./sheetFrameDraw";
 import { drawTitleBlock } from "./titleBlockDraw";
@@ -1575,6 +1576,24 @@ export function CadCanvas() {
       return;
     }
 
+    if (activeTool === "gdtFrame" || activeTool === "datumTag") {
+      const layer = state.doc.layers.find((l) => l.id === activeLayerId);
+      if (!layer || layer.locked) return;
+      const entity = entityFromTwoPoints(
+        activeTool,
+        world,
+        world,
+        activeLayerId,
+        [],
+        activeTool === "datumTag"
+          ? { textContent: state.pendingTextContent.trim() || "A" }
+          : undefined,
+      );
+      if (entity) state.addCommittedEntity(entity);
+      state.setDraft(null);
+      return;
+    }
+
     if (
       activeTool === "line" &&
       activeSubTool === "line-center-point"
@@ -2674,6 +2693,8 @@ function strokeEntity(
     if (rot !== 0) ctx.rotate((-rot * Math.PI) / 180);
     ctx.fillText(e.content, 0, 0);
     ctx.restore();
+  } else if (e.type === "gdtFrame" || e.type === "datumTag") {
+    strokeGdtLayout(ctx, gdtLayout(e), vp, w, h, ctx.strokeStyle as string);
   } else if (e.type === "spline") {
     if (e.controlPoints.length >= 2) {
       const samples = sampleCatmullRom(e.controlPoints, 16, !!e.closed);
@@ -2697,6 +2718,65 @@ function strokeEntity(
     void _exhaustive;
   }
   ctx.setLineDash([]);
+}
+
+function strokeGdtLayout(
+  ctx: CanvasRenderingContext2D,
+  layout: GdtLayout,
+  vp: { center: Vec2; scale: number },
+  w: number,
+  h: number,
+  color: string,
+) {
+  ctx.setLineDash([]);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineJoin = "miter";
+  ctx.lineCap = "square";
+  for (const s of layout.segs) {
+    line(ctx, s.a, s.b, vp, w, h);
+  }
+  for (const poly of layout.polys) {
+    if (poly.points.length < 2) continue;
+    const first = worldToScreen(poly.points[0]!, vp, w, h);
+    ctx.beginPath();
+    ctx.moveTo(first.x, first.y);
+    for (let i = 1; i < poly.points.length; i++) {
+      const p = worldToScreen(poly.points[i]!, vp, w, h);
+      ctx.lineTo(p.x, p.y);
+    }
+    if (poly.closed) ctx.closePath();
+    if (poly.filled) ctx.fill();
+    else ctx.stroke();
+  }
+  for (const sym of layout.symbols) {
+    if (sym.cmds.length === 0) continue;
+    ctx.beginPath();
+    for (const cmd of sym.cmds) {
+      if (cmd.t === "Z") {
+        ctx.closePath();
+        continue;
+      }
+      const p = worldToScreen({ x: cmd.x, y: cmd.y }, vp, w, h);
+      if (cmd.t === "M") ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+  }
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const g of layout.glyphs) {
+    const s = worldToScreen(g.at, vp, w, h);
+    const sizePx = Math.max(7, g.height * vp.scale);
+    ctx.font = `${sizePx}px ui-sans-serif, system-ui, sans-serif`;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    if (g.rotationDeg) ctx.rotate((-g.rotationDeg * Math.PI) / 180);
+    ctx.fillText(g.text, 0, 0);
+    ctx.restore();
+  }
+  ctx.textAlign = "start";
+  ctx.textBaseline = "alphabetic";
 }
 
 function applyLineStyle(

@@ -426,6 +426,8 @@ function collectAlignRefs(entities: CadEntity[], from?: Vec2): AlignRef[] {
       push(e.from, e.id);
       push(e.to, e.id);
       push(mid(e.from, e.to), e.id);
+    } else if (e.type === "gdtFrame" || e.type === "datumTag") {
+      push(e.origin, e.id);
     } else if (e.type === "polyline") {
       for (const v of e.vertices) push(v, e.id);
       const verts = e.vertices;
@@ -557,6 +559,8 @@ export function snapPoint(
       } else if (e.type === "dimension") {
         consider(e.from, "endpoint", e.id);
         consider(e.to, "endpoint", e.id);
+      } else if (e.type === "gdtFrame" || e.type === "datumTag") {
+        consider(e.origin, "endpoint", e.id);
       } else if (e.type === "polyline") {
         for (const v of e.vertices) consider(v, "endpoint", e.id);
         const verts = e.vertices;

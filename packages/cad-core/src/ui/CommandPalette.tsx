@@ -139,6 +139,8 @@ export function CommandPalette() {
                 ["arc", "Arc 3-point (A)"],
                 ["polyline", "Polyline (P)"],
                 ["dimension", "Dimension (D)"],
+                ["gdtFrame", "GD&T feature control frame"],
+                ["datumTag", "Datum tag"],
                 ["move", "Move (M)"],
                 ["copy", "Copy"],
                 ["rotate", "Rotate"],

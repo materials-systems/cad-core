@@ -1,4 +1,5 @@
 import { nextDimensionOffset } from "../domain/dimensionDraw";
+import { defaultDatumTag, defaultGdtFrame, isDatumLetter, normalizeDatumLetter } from "../domain/gdt";
 import { newId } from "../domain/ids";
 import type { CadEntity, ToolId, Vec2 } from "../domain/types";
 
@@ -60,6 +61,13 @@ export function entityFromTwoPoints(
         content,
         heightMm: 5,
       };
+    }
+    case "gdtFrame":
+      return defaultGdtFrame(a, layerId, newId("ent"));
+    case "datumTag": {
+      const raw = opts?.textContent?.trim() ?? "A";
+      const letter = isDatumLetter(raw) ? normalizeDatumLetter(raw) : "A";
+      return defaultDatumTag(a, layerId, newId("ent"), letter);
     }
     default:
       return null;
@@ -130,6 +138,10 @@ export function draftPrompt(
         return "TEXT: type content, then click insertion point";
       case "dimension":
         return "DIM: specify first point";
+      case "gdtFrame":
+        return "GD&T: click insertion point (edit characteristic in inspector)";
+      case "datumTag":
+        return "DATUM: type letter (optional), then click the triangle tip";
       case "move":
         return "MOVE: select entities (stays active), then base point";
       case "copy":
@@ -199,6 +211,10 @@ export function draftPrompt(
       return "TEXT: placed";
     case "dimension":
       return "DIM: length [or length<angle] / second point";
+    case "gdtFrame":
+      return "GD&T: placed";
+    case "datumTag":
+      return "DATUM: placed";
     case "move":
       return "MOVE: second point / displacement";
     case "copy":
