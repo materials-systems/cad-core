@@ -8,3 +8,4 @@ This product includes third-party software. See THIRD_PARTY_NOTICES.
 wasm-bindgen, serde, serde_json, and console_error_panic_hook are
 MIT OR Apache-2.0. serde-wasm-bindgen is MIT. serde_json transitives:
 itoa (MIT OR Apache-2.0), memchr (Unlicense OR MIT), zmij (MIT).
+i_overlay (MIT) is linked for 2D profile booleans.

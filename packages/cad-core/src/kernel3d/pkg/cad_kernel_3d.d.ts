@@ -2,9 +2,14 @@
 /* eslint-disable */
 
 /**
- * List of supported operation names. Phase 0: `[]`.
+ * List of supported Phase 1 operation names.
  */
 export function kernel3d_capabilities(): any;
+
+/**
+ * Evaluate a tagged Phase 1 request `{ op, args }`.
+ */
+export function kernel3d_eval(input: any): any;
 
 /**
  * `{ api: u32, crate: string }`
@@ -18,11 +23,14 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly kernel3d_capabilities: () => [number, number, number];
+    readonly kernel3d_eval: (a: any) => [number, number, number];
     readonly kernel3d_version: () => [number, number, number];
     readonly start: () => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_exn_store: (a: number) => void;
+    readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;

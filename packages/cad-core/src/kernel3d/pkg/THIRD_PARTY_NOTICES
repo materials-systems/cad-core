@@ -13,6 +13,8 @@ and has no third-party crates. This WASM statically links:
 | itoa 1.0.19 | MIT OR Apache-2.0 |
 | memchr 2.8.4 | Unlicense OR MIT |
 | zmij 1.0.23 | MIT |
+| i_overlay 1.10.0 | MIT |
 
-Full MIT texts for wasm-bindgen, serde, and serde_json are in the repository
-root `THIRD_PARTY_NOTICES`.
+Phase 1 links `i_overlay` (same crate as the 2D kernel) for 2D profile
+booleans. Full MIT texts for i_overlay, wasm-bindgen, serde, and serde_json
+are in the repository root `THIRD_PARTY_NOTICES`.

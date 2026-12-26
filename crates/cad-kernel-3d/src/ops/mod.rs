@@ -1,0 +1,218 @@
+//! Solid operations (Phase 1): extrude, revolve, transform, pattern, simple
+//! boolean, planar direct edits.
+
+pub mod boolean;
+pub mod builder;
+pub mod check;
+pub mod edit;
+pub mod extrude;
+pub mod mass;
+pub mod poly2;
+pub mod profile;
+pub mod revolve;
+pub mod transform;
+
+use serde::{Deserialize, Serialize};
+
+use cad_geom_curves::{Point3, Vec3};
+
+use crate::api::KernelError;
+use crate::geom::FrameDto;
+use crate::math::Mat4;
+use crate::mesh::{tessellate, MeshBuffers, TessellateOptions};
+use crate::topo::Model;
+
+pub use boolean::{boolean_from_input, boolean_models, BooleanInput};
+pub use check::{geometry_check, GeometryCheckReport};
+pub use edit::{
+    face_frame, move_edge, move_face, offset_face, EditResult, IdMap, MoveEdgeInput, MoveFaceInput,
+    OffsetFaceInput,
+};
+pub use extrude::{extrude, extrude_from_input, ExtrudeExtent, ExtrudeInput};
+pub use mass::{mass_properties, MassProperties};
+pub use profile::{PolyLoop, PolyProfile, PolyProfileDto};
+pub use revolve::{revolve, revolve_from_input, RevolveInput};
+pub use transform::{circular_pattern, linear_pattern, mirror_model, transform_model};
+
+/// Phase identifier. Phase 1 implements planar B-rep operations.
+pub const PHASE: u32 = 1;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "op", content = "args", rename_all = "snake_case")]
+pub enum Request {
+    Extrude(ExtrudeInput),
+    Revolve(RevolveInput),
+    Transform {
+        model: Model,
+        matrix: [f64; 16],
+    },
+    Mirror {
+        model: Model,
+        origin: [f64; 3],
+        normal: [f64; 3],
+    },
+    LinearPattern {
+        model: Model,
+        count: u32,
+        spacing: f64,
+        direction: [f64; 3],
+    },
+    CircularPattern {
+        model: Model,
+        count: u32,
+        angle: f64,
+        axis_origin: [f64; 3],
+        axis_direction: [f64; 3],
+    },
+    Boolean(BooleanInput),
+    OffsetFace(OffsetFaceInput),
+    MoveFace(MoveFaceInput),
+    MoveEdge(MoveEdgeInput),
+    FaceFrame {
+        model: Model,
+        face_id: String,
+    },
+    Tessellate {
+        model: Model,
+        #[serde(default)]
+        options: Option<TessellateOptions>,
+    },
+    MassProperties {
+        model: Model,
+    },
+    GeometryCheck {
+        model: Model,
+    },
+    Serialize {
+        model: Model,
+    },
+    Deserialize {
+        bytes: String,
+    },
+    Validate {
+        model: Model,
+    },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Response {
+    Model { model: Model },
+    Edit(EditResult),
+    Frame { frame: FrameDto },
+    Mesh { mesh: MeshBuffers },
+    Mass(MassProperties),
+    Check(GeometryCheckReport),
+    Bytes { json: String },
+    Validation { ok: bool, errors: Vec<String> },
+}
+
+pub fn eval(req: Request) -> Result<Response, KernelError> {
+    match req {
+        Request::Extrude(input) => Ok(Response::Model {
+            model: extrude_from_input(&input)?,
+        }),
+        Request::Revolve(input) => Ok(Response::Model {
+            model: revolve_from_input(&input)?,
+        }),
+        Request::Transform { model, matrix } => Ok(Response::Model {
+            model: transform_model(&model, Mat4 { m: matrix })?,
+        }),
+        Request::Mirror {
+            model,
+            origin,
+            normal,
+        } => Ok(Response::Model {
+            model: mirror_model(
+                &model,
+                Point3::new(origin[0], origin[1], origin[2]),
+                Vec3::new(normal[0], normal[1], normal[2]),
+            )?,
+        }),
+        Request::LinearPattern {
+            model,
+            count,
+            spacing,
+            direction,
+        } => Ok(Response::Model {
+            model: linear_pattern(
+                &model,
+                Vec3::new(direction[0], direction[1], direction[2]),
+                count,
+                spacing,
+            )?,
+        }),
+        Request::CircularPattern {
+            model,
+            count,
+            angle,
+            axis_origin,
+            axis_direction,
+        } => Ok(Response::Model {
+            model: circular_pattern(
+                &model,
+                Point3::new(axis_origin[0], axis_origin[1], axis_origin[2]),
+                Vec3::new(axis_direction[0], axis_direction[1], axis_direction[2]),
+                count,
+                angle,
+            )?,
+        }),
+        Request::Boolean(input) => Ok(Response::Model {
+            model: boolean_from_input(&input)?,
+        }),
+        Request::OffsetFace(input) => Ok(Response::Edit(offset_face(
+            &input.model,
+            &input.face_id,
+            input.distance,
+            &input.edit_id,
+        )?)),
+        Request::MoveFace(input) => Ok(Response::Edit(move_face(
+            &input.model,
+            &input.face_id,
+            Vec3::new(
+                input.translation[0],
+                input.translation[1],
+                input.translation[2],
+            ),
+            &input.edit_id,
+        )?)),
+        Request::MoveEdge(input) => Ok(Response::Edit(move_edge(
+            &input.model,
+            &input.edge_id,
+            Vec3::new(
+                input.translation[0],
+                input.translation[1],
+                input.translation[2],
+            ),
+            &input.edit_id,
+        )?)),
+        Request::FaceFrame { model, face_id } => {
+            let f = face_frame(&model, &face_id)?;
+            Ok(Response::Frame {
+                frame: FrameDto::from_frame(f),
+            })
+        }
+        Request::Tessellate { model, options } => Ok(Response::Mesh {
+            mesh: tessellate(&model, options.unwrap_or_default())?,
+        }),
+        Request::MassProperties { model } => Ok(Response::Mass(mass_properties(&model)?)),
+        Request::GeometryCheck { model } => Ok(Response::Check(geometry_check(&model)?)),
+        Request::Serialize { model } => {
+            let bytes = crate::exchange::serialize(&model)?;
+            Ok(Response::Bytes {
+                json: String::from_utf8(bytes)
+                    .map_err(|e| KernelError::invalid_input(e.to_string()))?,
+            })
+        }
+        Request::Deserialize { bytes } => Ok(Response::Model {
+            model: crate::exchange::deserialize(bytes.as_bytes())?,
+        }),
+        Request::Validate { model } => {
+            let r = crate::validate::validate(&model);
+            Ok(Response::Validation {
+                ok: r.ok,
+                errors: r.errors.iter().map(|e| e.message.clone()).collect(),
+            })
+        }
+    }
+}

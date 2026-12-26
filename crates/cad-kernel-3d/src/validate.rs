@@ -1,7 +1,5 @@
-//! Validator skeleton for the B-rep invariants in the plan (section 4.3).
-//!
-//! Phase 0 runs the structural id and count checks. Geometry-on-curve,
-//! orientation, and volume checks wait for Phase 1 solids.
+//! B-rep validator: structural ids, loop cycles, mate reciprocity, and
+//! (for solids) coplanar faces.
 
 use crate::topo::{CoedgeId, LoopId, Model};
 
@@ -172,6 +170,26 @@ pub fn validate(model: &Model) -> ValidationReport {
         }
     }
 
+    // Mate reciprocity.
+    for (i, c) in model.coedges.iter().enumerate() {
+        if let Some(m) = c.mate {
+            if let Some(mc) = model.coedges.get(m.0 as usize) {
+                if mc.mate != Some(crate::topo::CoedgeId(i as u32)) {
+                    errors.push(ValidationReport::err(
+                        "mate",
+                        format!("coedge {i} mate is not reciprocal"),
+                    ));
+                }
+                if mc.edge != c.edge {
+                    errors.push(ValidationReport::err(
+                        "mate",
+                        format!("coedge {i} mate does not share the same edge"),
+                    ));
+                }
+            }
+        }
+    }
+
     for (i, body) in model.bodies.iter().enumerate() {
         for sid in &body.solids {
             if sid.0 as usize >= nso {
@@ -187,6 +205,41 @@ pub fn validate(model: &Model) -> ValidationReport {
                     "dangling_id",
                     format!("body {i} sheet {} missing", sid.0),
                 ));
+            }
+        }
+    }
+
+    // Closed shells should have a mate on every coedge.
+    for (i, shell) in model.shells.iter().enumerate() {
+        if !shell.closed {
+            continue;
+        }
+        for fid in &shell.faces {
+            if let Some(face) = model.faces.get(fid.0 as usize) {
+                for lid in &face.loops {
+                    if let Some(loop_) = model.loops.get(lid.0 as usize) {
+                        let mut cur = loop_.first;
+                        let start = cur;
+                        let mut steps = 0;
+                        loop {
+                            if let Some(c) = model.coedges.get(cur.0 as usize) {
+                                if c.mate.is_none() {
+                                    errors.push(ValidationReport::err(
+                                        "open_edge",
+                                        format!("closed shell {i} has unmatched coedge {}", cur.0),
+                                    ));
+                                }
+                                cur = c.next;
+                            } else {
+                                break;
+                            }
+                            steps += 1;
+                            if cur == start || steps > model.coedges.len() {
+                                break;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
