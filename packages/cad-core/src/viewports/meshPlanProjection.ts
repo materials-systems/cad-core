@@ -26,6 +26,22 @@ function edgeKey2(i: number, j: number): string {
   return i < j ? `${i}:${j}` : `${j}:${i}`;
 }
 
+export type UvProjector = (x: number, y: number, z: number) => Vec2;
+
+const COS30 = Math.sqrt(3) / 2;
+const SIN30 = 0.5;
+
+/**
+ * Standard engineering isometric (equal XY foreshortening, Z up):
+ * u = (x − y) cos 30°, v = (x + y) sin 30° + z.
+ */
+export function worldToIsometricUv(x: number, y: number, z: number): Vec2 {
+  return {
+    x: (x - y) * COS30,
+    y: (x + y) * SIN30 + z,
+  };
+}
+
 /** Map world XYZ → plan UV for the given orthographic view. */
 export function worldToPlanUv(
   x: number,
@@ -44,14 +60,13 @@ export function worldToPlanUv(
  * Orthographic plan projection of a solid mesh:
  * translucent facing triangles + silhouette edges in UV.
  */
-export function meshPlanProjection(
+function meshProjectSilhouette(
   mesh: MeshBuffers,
-  plane: SketchPlaneId | undefined = "top",
+  project: UvProjector,
 ): {
   edges: Array<{ a: Vec2; b: Vec2 }>;
   fillTris: Float32Array;
 } {
-  const p = normalizeSketchPlane(plane);
   const P = mesh.positions;
   const I = mesh.indices;
   const triN = (I.length / 3) | 0;
@@ -64,9 +79,9 @@ export function meshPlanProjection(
     const i0 = I[t * 3]!;
     const i1 = I[t * 3 + 1]!;
     const i2 = I[t * 3 + 2]!;
-    const a = worldToPlanUv(P[i0 * 3]!, P[i0 * 3 + 1]!, P[i0 * 3 + 2]!, p);
-    const b = worldToPlanUv(P[i1 * 3]!, P[i1 * 3 + 1]!, P[i1 * 3 + 2]!, p);
-    const c = worldToPlanUv(P[i2 * 3]!, P[i2 * 3 + 1]!, P[i2 * 3 + 2]!, p);
+    const a = project(P[i0 * 3]!, P[i0 * 3 + 1]!, P[i0 * 3 + 2]!);
+    const b = project(P[i1 * 3]!, P[i1 * 3 + 1]!, P[i1 * 3 + 2]!);
+    const c = project(P[i2 * 3]!, P[i2 * 3 + 1]!, P[i2 * 3 + 2]!);
     const ux = b.x - a.x;
     const uy = b.y - a.y;
     const vx = c.x - a.x;
@@ -107,8 +122,8 @@ export function meshPlanProjection(
     }
     if (!silhouette) continue;
 
-    const a = worldToPlanUv(P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!, p);
-    const b = worldToPlanUv(P[j * 3]!, P[j * 3 + 1]!, P[j * 3 + 2]!, p);
+    const a = project(P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!);
+    const b = project(P[j * 3]!, P[j * 3 + 1]!, P[j * 3 + 2]!);
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     if (dx * dx + dy * dy < LEN_EPS * LEN_EPS) continue;
@@ -122,6 +137,28 @@ export function meshPlanProjection(
   }
 
   return { edges, fillTris: new Float32Array(fill) };
+}
+
+/**
+ * Orthographic plan projection of a solid mesh:
+ * translucent facing triangles + silhouette edges in UV.
+ */
+export function meshPlanProjection(
+  mesh: MeshBuffers,
+  plane: SketchPlaneId | undefined = "top",
+): {
+  edges: Array<{ a: Vec2; b: Vec2 }>;
+  fillTris: Float32Array;
+} {
+  const p = normalizeSketchPlane(plane);
+  return meshProjectSilhouette(mesh, (x, y, z) => worldToPlanUv(x, y, z, p));
+}
+
+export function meshIsometricProjection(mesh: MeshBuffers): {
+  edges: Array<{ a: Vec2; b: Vec2 }>;
+  fillTris: Float32Array;
+} {
+  return meshProjectSilhouette(mesh, worldToIsometricUv);
 }
 
 /** @deprecated prefer meshPlanProjection(mesh, "top") */
@@ -178,6 +215,24 @@ export function placePlanOverlay(
     x: ox + (u - cx) * scale,
     y: oy + (v - cy) * scale,
   });
+  const edges = proj.edges.map((e) => ({
+    a: map(e.a.x, e.a.y),
+    b: map(e.b.x, e.b.y),
+  }));
+  const fillTris = new Float32Array(proj.fillTris.length);
+  for (let i = 0; i < proj.fillTris.length; i += 2) {
+    const p = map(proj.fillTris[i]!, proj.fillTris[i + 1]!);
+    fillTris[i] = p.x;
+    fillTris[i + 1] = p.y;
+  }
+  return { edges, fillTris };
+}
+
+/** Map a UV projection through an arbitrary sheet transform. */
+export function mapPlanOverlay(
+  proj: { edges: Array<{ a: Vec2; b: Vec2 }>; fillTris: Float32Array },
+  map: (u: number, v: number) => Vec2,
+): { edges: Array<{ a: Vec2; b: Vec2 }>; fillTris: Float32Array } {
   const edges = proj.edges.map((e) => ({
     a: map(e.a.x, e.a.y),
     b: map(e.b.x, e.b.y),

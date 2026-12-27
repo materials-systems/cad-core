@@ -5,6 +5,7 @@ import { PanelCollapse, PanelField } from "../components/ui/panel";
 import { SelectNative } from "../components/ui/select-native";
 import { titleBlockEditorGroups } from "../domain/titleBlock";
 import type {
+  ProjectionAngle,
   SheetFrameStyle,
   SheetOrientation,
   SheetSize,
@@ -15,7 +16,33 @@ import { DEFAULT_SHEET } from "../domain/types";
 import { useMessages } from "../i18n";
 import { useCadStore } from "../store/cadStore";
 
-const SIZES: SheetSize[] = ["A4", "A3", "A2", "A1", "Letter", "Legal"];
+const SIZES: SheetSize[] = [
+  "A4",
+  "A3",
+  "A2",
+  "A1",
+  "A0",
+  "ANSI_A",
+  "ANSI_B",
+  "ANSI_C",
+  "ANSI_D",
+  "Letter",
+  "Legal",
+];
+
+const SIZE_LABEL: Record<SheetSize, string> = {
+  A4: "A4",
+  A3: "A3",
+  A2: "A2",
+  A1: "A1",
+  A0: "A0",
+  ANSI_A: "ANSI A",
+  ANSI_B: "ANSI B",
+  ANSI_C: "ANSI C",
+  ANSI_D: "ANSI D",
+  Letter: "Letter",
+  Legal: "Legal",
+};
 
 type FieldKey = keyof TitleBlock;
 
@@ -69,7 +96,7 @@ export function SheetControls() {
               >
                 {SIZES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {SIZE_LABEL[s]}
                   </option>
                 ))}
               </SelectNative>
@@ -116,6 +143,19 @@ export function SheetControls() {
               </label>
             </PanelField>
           </div>
+          <PanelField label="Projection" className="px-0">
+            <SelectNative
+              value={sheet.projection === "first" ? "first" : "third"}
+              onChange={(e) =>
+                setSheet({
+                  projection: e.target.value as ProjectionAngle,
+                })
+              }
+            >
+              <option value="third">Third angle</option>
+              <option value="first">First angle</option>
+            </SelectNative>
+          </PanelField>
           <div className="inspector-pair">
             <PanelField label={msg.ui.titleBlockStyle} className="px-0">
               <SelectNative
