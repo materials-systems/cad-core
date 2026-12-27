@@ -1,6 +1,16 @@
 //! CAD 2D kernel — polygon boolean / offset for WASM / native.
 //! Rings are flat `[x0,y0, x1,y1, ...]` coordinates in millimetres.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::print_stdout,
+        clippy::print_stderr
+    )
+)]
+
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::float::single::SingleFloatOverlay;

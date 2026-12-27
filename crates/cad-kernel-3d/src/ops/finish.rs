@@ -332,8 +332,8 @@ fn plane_cylinder_ok(model: &Model, fa: FaceId, fb: FaceId, eid: EdgeId) -> bool
     let rec_a = model.surface_rec(fa);
     let rec_b = model.surface_rec(fb);
     let (cyl, plane) = match (rec_a, rec_b) {
-        (Some(SurfaceRec::Cylinder { .. }), Some(s)) if s.is_planar() => (rec_a.unwrap(), s),
-        (Some(s), Some(SurfaceRec::Cylinder { .. })) if s.is_planar() => (rec_b.unwrap(), s),
+        (Some(cyl @ SurfaceRec::Cylinder { .. }), Some(s)) if s.is_planar() => (cyl, s),
+        (Some(s), Some(cyl @ SurfaceRec::Cylinder { .. })) if s.is_planar() => (cyl, s),
         _ => return false,
     };
     let SurfaceRec::Cylinder { z_dir, .. } = cyl else {

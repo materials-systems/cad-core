@@ -1,5 +1,53 @@
 # HANDOFF
 
+## Rust determinism & hygiene lint gates (this PR)
+
+### Goal
+
+Add CADIO-inspired library hygiene so B-Rep evaluation, tessellation, and
+STEP output stay panic-free and 100% deterministic. Do not change public
+APIs, 2D/3D kernel behaviour, WASM exports, or differential-fuzz parity.
+Review-only; do not merge.
+
+### Done so far
+
+- **Audit** — `crates/` library code has no `HashMap`/`HashSet` (already
+  `BTreeMap`/`BTreeSet`). Production `unwrap()`/`expect()`/`println!` in
+  kernel paths replaced with `Result` propagation or safe fallbacks.
+  Tests keep `unwrap()`/`expect()`.
+- **Clippy** — workspace lints `clippy::unwrap_used`, `expect_used`,
+  `print_stdout`, `print_stderr`, and `disallowed_types`. `clippy.toml`
+  bans `std::collections::HashMap`/`HashSet` and allows unwrap/expect/
+  print in tests. Each lib has `#![cfg_attr(not(test), deny(...))]`.
+- **CI** — `.github/workflows/clippy.yml` runs
+  `cargo clippy --workspace --lib -- -D warnings` on every PR.
+- **Helpers** — crate-private `Model::require_vertex` / `require_face` /
+  `require_surface`; NURBS `is_closed` and STEP knot multiplicity no
+  longer panic on empty collections.
+
+### Files that matter
+
+- `Cargo.toml`, `clippy.toml`, `.github/workflows/clippy.yml`
+- `crates/{cad-kernel,cad-geom-curves,cad-kernel-3d}/src/lib.rs`
+- `crates/cad-kernel-3d/src/{topo,geom}.rs` and `ops/{edit,heal,blend,mass,analytic,nurbs,…}.rs`
+- `crates/cad-geom-curves/src/nurbs.rs`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Confirm CI Clippy is green on this PR (`cargo clippy --workspace --lib -- -D warnings`).
+2. Re-run `DIFF_FUZZ_SEED=20261227 pnpm test:diff-fuzz` after the next
+   kernel change so the hygiene gate does not hide a parity regression.
+
+### Open questions
+
+- Should `cargo clippy --workspace --lib -- -D warnings` also deny
+  default style lints (`needless_range_loop`, `manual_memcpy` on Cox–de
+  Boor loops), or stay hygiene-only as in this PR (`clippy::all = allow`
+  except the CADIO set)?
+- Ban `hashbrown` / `rustc_hash` maps in `clippy.toml` as well, or is
+  `std::collections::{HashMap,HashSet}` enough?
+
 ## Priority 3: Rust 3D vs OCCT differential fuzzing (this PR)
 
 ### Goal

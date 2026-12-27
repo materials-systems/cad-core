@@ -237,9 +237,9 @@ pub fn revolve(
                 if uniq.len() < 3 {
                     continue;
                 }
-                let pa = b.model_mut().vertex_point(a).unwrap();
-                let pb = b.model_mut().vertex_point(btm).unwrap();
-                let pc = b.model_mut().vertex_point(c).unwrap();
+                let pa = b.model_mut().require_vertex(a)?;
+                let pb = b.model_mut().require_vertex(btm)?;
+                let pc = b.model_mut().require_vertex(c)?;
                 let nrm = (pb - pa).cross(pc - pa);
                 if nrm.length() <= MODEL_TOL_MM {
                     continue;

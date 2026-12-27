@@ -6,6 +6,18 @@ members = [
     "crates/cad-kernel-3d",
 ]
 
+# Library hygiene: CI runs `cargo clippy --workspace --lib -- -D warnings`.
+# Default Clippy style/complexity lints stay allowed so the gate is the
+# CADIO hygiene set (unwrap/expect/print + HashMap/HashSet), not a rewrite
+# of Cox–de Boor / B-Rep index loops. Tests may still unwrap (clippy.toml).
+[workspace.lints.clippy]
+all = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+disallowed_types = "warn"
+
 # Honours the per-crate `opt-level = "s"` / LTO intent (package-level
 # [profile.release] is ignored in a virtual workspace).
 [profile.release]

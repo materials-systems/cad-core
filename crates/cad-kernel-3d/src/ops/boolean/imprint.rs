@@ -109,10 +109,10 @@ pub fn imprint_curve(
         .collect();
     let isect = IsectCurve {
         points: pts.clone(),
-        closed: pts
-            .first()
-            .map(|a| a.distance(*pts.last().unwrap()) <= MODEL_TOL_MM * 20.0)
-            .unwrap_or(false),
+        closed: match (pts.first(), pts.last()) {
+            (Some(a), Some(b)) => a.distance(*b) <= MODEL_TOL_MM * 20.0,
+            _ => false,
+        },
         exact: None,
     };
     let mut cuts: Vec<Vec<crate::ops::boolean::intersect::FaceCut>> =

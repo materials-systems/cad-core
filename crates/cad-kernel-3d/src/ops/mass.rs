@@ -136,7 +136,7 @@ fn planar_flux(model: &Model, face: FaceId, sign: f64) -> Result<(f64, f64), Ker
         .surface_frame(face)
         .ok_or_else(|| KernelError::invalid_input("face has no plane"))?;
     let mut area2 = 0.0;
-    let f = model.face(face).unwrap();
+    let f = model.require_face(face)?;
     for lid in &f.loops {
         area2 += loop_area_2d(model, *lid, frame)?;
     }
@@ -212,7 +212,7 @@ pub(crate) fn cylinder_domain(
     face: FaceId,
     frame: cad_geom_curves::Frame,
 ) -> Result<(f64, f64, f64, f64), KernelError> {
-    let f = model.face(face).unwrap();
+    let f = model.require_face(face)?;
     let mut vmin = f64::INFINITY;
     let mut vmax = f64::NEG_INFINITY;
     let mut umin = 0.0;
@@ -679,7 +679,7 @@ fn planar_triangles(
     chord_tol: f64,
     angle_tol: f64,
 ) -> Result<Vec<[Point3; 3]>, KernelError> {
-    let f = model.face(face).unwrap();
+    let f = model.require_face(face)?;
     let frame = model
         .surface_frame(face)
         .ok_or_else(|| KernelError::invalid_input("face has no plane"))?;

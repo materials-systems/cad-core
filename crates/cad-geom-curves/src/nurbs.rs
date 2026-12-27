@@ -345,9 +345,11 @@ impl NurbsCurve2 {
     }
 
     pub fn is_closed(&self) -> bool {
+        let Some(b) = self.control_points.last() else {
+            return false;
+        };
         let a = self.control_points[0];
-        let b = *self.control_points.last().unwrap();
-        a.distance(b) <= 1e-9
+        a.distance(*b) <= 1e-9
     }
 
     pub fn is_rational(&self) -> bool {
@@ -540,9 +542,11 @@ impl NurbsCurve3 {
     }
 
     pub fn is_closed(&self) -> bool {
+        let Some(b) = self.control_points.last() else {
+            return false;
+        };
         let a = self.control_points[0];
-        let b = *self.control_points.last().unwrap();
-        a.distance(b) <= 1e-9
+        a.distance(*b) <= 1e-9
     }
 
     pub fn is_rational(&self) -> bool {
@@ -1621,7 +1625,9 @@ fn extend_umax(s: &NurbsSurface, delta: f64) -> Result<NurbsSurface, CurveError>
         wnet[j].push(w_last);
     }
     let mut knots = s.knots_u.clone();
-    let last = *knots.last().unwrap();
+    let last = *knots
+        .last()
+        .ok_or(CurveError::Degenerate("empty knot vector"))?;
     knots.push(last + delta.max(1e-6));
     // Rebuild as clamped of the same degree with extra CV.
     let nu2 = net[0].len();

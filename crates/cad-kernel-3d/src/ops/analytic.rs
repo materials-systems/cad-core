@@ -299,22 +299,26 @@ fn edge_curves(
             ))
         }
         Curve2::Nurbs(n) => {
-            let bot = place_nurbs2(sketch, n, z0);
-            let top = place_nurbs2(sketch, n, z1);
+            let bot = place_nurbs2(sketch, n, z0)?;
+            let top = place_nurbs2(sketch, n, z1)?;
             let (t0, t1) = n.param_range();
             Ok((Some(CurveRec::nurbs(&bot)), Some(CurveRec::nurbs(&top)), t0, t1))
         }
     }
 }
 
-fn place_nurbs2(sketch: Frame, n: &cad_geom_curves::NurbsCurve2, z: f64) -> cad_geom_curves::NurbsCurve3 {
+fn place_nurbs2(
+    sketch: Frame,
+    n: &cad_geom_curves::NurbsCurve2,
+    z: f64,
+) -> Result<cad_geom_curves::NurbsCurve3, KernelError> {
     let pts = n
         .control_points
         .iter()
         .map(|p| sketch.to_world(*p) + sketch.z_dir * z)
         .collect();
     cad_geom_curves::NurbsCurve3::new(n.degree, n.knots.clone(), pts, Some(n.weights.clone()))
-        .expect("placed NURBS")
+        .map_err(|e| KernelError::invalid_input(e.to_string()))
 }
 
 fn side_surface_of(
@@ -371,8 +375,8 @@ fn side_surface_of(
             Ok((SurfaceRec::from_frame(frame), false))
         }
         Curve2::Nurbs(n) => {
-            let bot = place_nurbs2(sketch, n, z0);
-            let top = place_nurbs2(sketch, n, z1);
+            let bot = place_nurbs2(sketch, n, z0)?;
+            let top = place_nurbs2(sketch, n, z1)?;
             let s = cad_geom_curves::NurbsSurface::ruled(&bot, &top)
                 .map_err(|e| KernelError::degenerate(e.to_string()))?;
             Ok((SurfaceRec::nurbs(s), is_hole))

@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::api::KernelError;
 use crate::geom::{CurveRec, RevolveRecord, StoredCurveProfile, SurfaceRec};
 use crate::math::{Point3, MODEL_TOL_MM};
 use crate::provenance::{EntityId, Provenance};
@@ -220,8 +221,18 @@ impl Model {
             .map(|v| Point3::new(v.point[0], v.point[1], v.point[2]))
     }
 
+    pub(crate) fn require_vertex(&self, id: VertexId) -> Result<Point3, KernelError> {
+        self.vertex_point(id)
+            .ok_or_else(|| KernelError::invalid_input(format!("missing vertex {}", id.0)))
+    }
+
     pub fn face(&self, id: FaceId) -> Option<&Face> {
         self.faces.get(id.0 as usize)
+    }
+
+    pub(crate) fn require_face(&self, id: FaceId) -> Result<&Face, KernelError> {
+        self.face(id)
+            .ok_or_else(|| KernelError::invalid_input(format!("missing face {}", id.0)))
     }
 
     pub fn edge(&self, id: EdgeId) -> Option<&Edge> {
@@ -250,6 +261,14 @@ impl Model {
         let face = self.face(id)?;
         let sid = face.surface?;
         self.surfaces.get(sid.0 as usize)
+    }
+
+    pub(crate) fn require_surface(
+        &self,
+        id: FaceId,
+    ) -> Result<&crate::geom::SurfaceRec, KernelError> {
+        self.surface_rec(id)
+            .ok_or_else(|| KernelError::invalid_input(format!("missing surface for face {}", id.0)))
     }
 
     pub fn curve_rec(&self, id: CurveId) -> Option<&crate::geom::CurveRec> {

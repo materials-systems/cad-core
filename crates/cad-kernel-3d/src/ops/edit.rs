@@ -252,7 +252,7 @@ pub fn move_face(
     })?;
     require_planar_neighborhood(model, fid)?;
     if is_cylinder(model, fid) {
-        let rec = model.surface_rec(fid).unwrap();
+        let rec = model.require_surface(fid)?;
         let n = rec.as_surface().normal(0.0, 0.0);
         let distance = translation.dot(n);
         return offset_cylinder(model, fid, distance, edit_id, face_id);
@@ -312,7 +312,7 @@ fn move_face_plane(
             }
             if others.len() < 2 {
                 // Slide along normal.
-                let old = model.vertex_point(v).unwrap();
+                let old = model.require_vertex(v)?;
                 old + normal * ((new_origin - old).dot(normal))
             } else {
                 intersect_three_planes(
@@ -325,10 +325,10 @@ fn move_face_plane(
                 )?
             }
         } else if planes.len() == 2 {
-            let old = model.vertex_point(v).unwrap();
+            let old = model.require_vertex(v)?;
             old + normal * ((new_origin - old).dot(normal))
         } else {
-            let old = model.vertex_point(v).unwrap();
+            let old = model.require_vertex(v)?;
             old + normal * ((new_origin - old).dot(normal))
         };
         model.vertices[v.0 as usize].point = [pnew.x, pnew.y, pnew.z];
@@ -359,9 +359,7 @@ fn move_face_plane(
                 ..
             } => crate::geom::CurveRec::arc(cf, *radius, *start_angle, *sweep),
             crate::geom::CurveRec::Ellipse {
-                x_radius,
-                y_radius,
-                ..
+                x_radius, y_radius, ..
             } => crate::geom::CurveRec::ellipse(cf, *x_radius, *y_radius),
             crate::geom::CurveRec::Line { .. } | crate::geom::CurveRec::Nurbs { .. } => continue,
         };
@@ -403,7 +401,7 @@ fn offset_cylinder(
     // Scale circular edges sharing this face about the axis, and move vertices radially.
     let verts = face_vertices(&out, face)?;
     for v in verts {
-        let p = out.vertex_point(v).unwrap();
+        let p = out.require_vertex(v)?;
         let d = p - frame.origin;
         let axial = frame.z_dir * d.dot(frame.z_dir);
         let radial = d - axial;
@@ -527,7 +525,7 @@ pub fn move_edge(
 
     let mut out = model.clone();
     for vid in [e.start, e.end] {
-        let p = out.vertex_point(vid).unwrap();
+        let p = out.require_vertex(vid)?;
         let q = p + translation;
         out.vertices[vid.0 as usize].point = [q.x, q.y, q.z];
     }
@@ -584,7 +582,7 @@ fn move_circular_edge(
         .frame()
         .ok_or_else(|| KernelError::unsupported("circular edge has no frame"))?;
     let radial_dir = {
-        let p = model.vertex_point(model.edges[eid.0 as usize].start).unwrap();
+        let p = model.require_vertex(model.edges[eid.0 as usize].start)?;
         let d = p - frame.origin;
         let ax = frame.z_dir * d.dot(frame.z_dir);
         let rad = d - ax;
@@ -656,7 +654,9 @@ fn face_is_planar(model: &Model, face: FaceId) -> bool {
     if n.length() <= MODEL_TOL_MM {
         return false;
     }
-    let nn = n.normalized().unwrap();
+    let Ok(nn) = n.normalized() else {
+        return false;
+    };
     pts.iter()
         .all(|p| (*p - pts[0]).dot(nn).abs() <= 1e-6_f64.max(MODEL_TOL_MM * 10.0))
 }

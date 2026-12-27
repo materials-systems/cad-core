@@ -121,8 +121,8 @@ pub fn fillet_three_edge_corner(
             );
         }
         let e = &model.edges[eid.0 as usize];
-        let vs = model.vertex_point(e.start).unwrap();
-        let ve = model.vertex_point(e.end).unwrap();
+        let vs = model.require_vertex(e.start)?;
+        let ve = model.require_vertex(e.end)?;
         let len = vs.distance(ve);
         if len <= radius + MODEL_TOL_MM * 10.0 {
             return Err(KernelError::unsupported(
@@ -422,7 +422,7 @@ fn sphere_corner_piece(
     let mut loop_pts = vec![uniq[0]];
     let mut used = [false; 3];
     while loop_pts.len() < 3 {
-        let cur = *loop_pts.last().unwrap();
+        let cur = loop_pts[loop_pts.len() - 1];
         let mut found = false;
         for (i, (a, b, _, _, _)) in arcs.iter().enumerate() {
             if used[i] {

@@ -3,6 +3,16 @@
 //! Phase 7b: advanced blends, freeform offsets, wrap/unwrap on top of
 //! Phase 0–7 NURBS / analytic B-Rep, heal, and assemblies.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::print_stdout,
+        clippy::print_stderr
+    )
+)]
+
 pub mod api;
 pub mod exchange;
 pub mod geom;
