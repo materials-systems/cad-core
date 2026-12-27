@@ -1,6 +1,62 @@
 # HANDOFF
 
-## Priority 2: Plasticity-style viewport gizmos + numeric HUD (this PR)
+## Priority 3: Rust 3D vs OCCT differential fuzzing (this PR)
+
+### Goal
+
+Add a repeatable, seed-reproducible differential fuzzing and STEP stress
+harness that runs the same geometry through Rust 3D (`cad-kernel-3d`,
+API 8) and OCCT, scores volume / area / bbox / watertightness, and
+records a pass-rate scoreboard. Fix high-severity panics found along the
+way. Keep OCCT as the default 3D backend. Review-only; do not merge.
+
+### Done so far
+
+- **Harness** — `pnpm test:diff-fuzz` plus `cargo test -p cad-kernel-3d
+  --test diff_fuzz --test step_stress`. Default seed `20261227`.
+- **Families** — primitives + booleans (union / difference / intersect,
+  coplanar and tangent), fillets / chamfers / variable-radius / 3-edge
+  corners, shell / thicken / offset / draft, NURBS loft / sweep / pipe,
+  STEP import → heal → tessellate → export.
+- **Fixtures** — clean-room Apache-2.0 STEP in
+  `crates/cad-kernel-3d/tests/fixtures/step-stress/` (box, hole,
+  cylinder, boolean cut, NURBS loft, annular pipe, two-body, flattened
+  assembly, gappy box).
+- **Fixes** — `f64::total_cmp` instead of `partial_cmp().unwrap()` in
+  boolean slab/intersect sorts (NaN panic); missing-vertex blend/corner
+  lookups return `KernelError` instead of unwrapping; `flatten_assembly`
+  no longer `unwrap()`s an empty accumulator; quantized mesh manifold
+  helper.
+- **Scoreboard** — `docs/rust-3d-parity-scoreboard.md` + `.json`. Seed
+  20261227: 46/46 non-failing, 0 panics, 3 documented gaps.
+
+### Files that matter
+
+- `crates/cad-kernel-3d/tests/{diff_fuzz,step_stress}.rs`
+- `crates/cad-kernel-3d/tests/fixtures/step-stress/`
+- `crates/cad-kernel-3d/src/{mesh,ops/boolean/{fast,intersect},ops/{finish,blend,assembly}}.rs`
+- `packages/cad-core/src/kernel3d/diffFuzz/`
+- `docs/rust-3d-parity-scoreboard.md`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Re-run `DIFF_FUZZ_SEED=20261227 pnpm test:diff-fuzz` after the next
+   kernel change and treat new `fail` rows as blockers for defaulting
+   Rust 3D.
+2. Implement planar-sheet thicken of a deleted-face box (today:
+   `Unsupported` non-coplanar) and a dedicated `offset_solid` so the
+   OCCT whole-solid offset gap can move from gap → pass.
+
+### Open questions
+
+- Should boolean surface-area be a hard fail, or stay volume-primary
+  (today: area is checked only when both sides report a watertight
+  solid)?
+- Is a welded tessellation (shared edge samples) worth a follow-up so
+  mesh manifold checks are meaningful on curved fillets?
+
+## Priority 2: Plasticity-style viewport gizmos + numeric HUD
 
 ### Goal
 
@@ -9,7 +65,7 @@ gizmos on selected geometry with live drag preview, and a compact
 floating numeric HUD. Clean-room Apache-2.0 only (zero GPL/LGPL/AGPL,
 zero Plasticity source). OCCT stays the default 3D backend; gizmos
 must work with the existing editor store/commands and both OCCT and
-opt-in Rust 3D. Review-only; do not merge.
+opt-in Rust 3D.
 
 ### Done so far
 
@@ -76,7 +132,7 @@ opt-in Rust 3D. Review-only; do not merge.
   Storing rust provenance `edgeKeys` on the feature is still open
   from the tessellation handoff.
 
-## Step 5: 2D drafting sheet generators (this PR)
+## Step 5: 2D drafting sheet generators
 
 ### Goal
 

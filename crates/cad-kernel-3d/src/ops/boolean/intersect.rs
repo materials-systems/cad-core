@@ -280,7 +280,7 @@ fn clip_line_to_face(
     for h in &holes {
         hit_loop(h, &mut ts);
     }
-    ts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    ts.sort_by(f64::total_cmp);
     let mut uniq = Vec::new();
     for t in ts {
         if uniq
@@ -525,7 +525,7 @@ fn clip_generator_to_faces(
     for h in &holes {
         hit(h, &mut ts);
     }
-    ts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    ts.sort_by(f64::total_cmp);
     let mut uniq = Vec::new();
     for t in ts {
         if uniq

@@ -201,16 +201,26 @@ fn blend_edges_radii(
     })
 }
 
+fn edge_endpoints(model: &Model, eid: EdgeId) -> Result<(Point3, Point3), KernelError> {
+    let e = model
+        .edges
+        .get(eid.0 as usize)
+        .ok_or_else(|| KernelError::invalid_input(format!("missing edge {}", eid.0)))?;
+    let pa = model
+        .vertex_point(e.start)
+        .ok_or_else(|| KernelError::invalid_input("missing edge start vertex"))?;
+    let pb = model
+        .vertex_point(e.end)
+        .ok_or_else(|| KernelError::invalid_input("missing edge end vertex"))?;
+    Ok((pa, pb))
+}
+
 fn reject_corner_blends(model: &Model, eids: &[(String, EdgeId)]) -> Result<(), KernelError> {
     let tol = snap_tol();
     for (i, (id_a, a)) in eids.iter().enumerate() {
-        let ea = &model.edges[a.0 as usize];
-        let pa = model.vertex_point(ea.start).unwrap();
-        let pb = model.vertex_point(ea.end).unwrap();
+        let (pa, pb) = edge_endpoints(model, *a)?;
         for (id_b, b) in eids.iter().skip(i + 1) {
-            let eb = &model.edges[b.0 as usize];
-            let qa = model.vertex_point(eb.start).unwrap();
-            let qb = model.vertex_point(eb.end).unwrap();
+            let (qa, qb) = edge_endpoints(model, *b)?;
             let share = points_equal(pa, qa, tol)
                 || points_equal(pa, qb, tol)
                 || points_equal(pb, qa, tol)
@@ -269,9 +279,7 @@ pub(crate) fn prepare_blend(
             ]));
         }
     }
-    let e = &model.edges[eid.0 as usize];
-    let vs = model.vertex_point(e.start).unwrap();
-    let ve = model.vertex_point(e.end).unwrap();
+    let (vs, ve) = edge_endpoints(model, eid)?;
     let t = edge_dir(model, eid)?;
     let n_a = tangent_normal(model, fa, vs.midpoint(ve))?;
     let n_b = tangent_normal(model, fb, vs.midpoint(ve))?;

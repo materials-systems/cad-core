@@ -38,6 +38,7 @@ pnpm build          # library dist + demo (apps/demo/dist)
 pnpm typecheck      # includes a cad-core dist build so the demo typechecks against it
 pnpm lint
 pnpm test
+pnpm test:diff-fuzz # Rust 3D vs OCCT seeded scoreboard (docs/rust-3d-parity-scoreboard.md)
 pnpm check:boundary
 pnpm build:wasm     # optional: rebuild the 2D Rust kernel (needs Rust + wasm-pack)
 pnpm build:wasm3d   # optional: rebuild the 3D Rust kernel WASM (needs Rust + wasm-pack)
