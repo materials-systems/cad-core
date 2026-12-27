@@ -25,7 +25,7 @@ describe("3D kernel backend slot", () => {
     expect(DEFAULT_KERNEL_3D_BACKEND).toBe("occt");
     expect(getKernel3dBackend()).toBe("occt");
     expect(KERNEL_3D_BACKENDS).toEqual(["occt", "rust-3d"]);
-    expect(RUST_3D_API_VERSION).toBe(7);
+    expect(RUST_3D_API_VERSION).toBe(8);
   });
 
   it("accepts only occt and rust-3d", () => {

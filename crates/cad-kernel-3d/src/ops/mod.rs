@@ -4,6 +4,7 @@
 
 pub mod analytic;
 pub mod assembly;
+pub mod blend;
 pub mod boolean;
 pub mod builder;
 pub mod check;
@@ -13,12 +14,14 @@ pub mod finish;
 pub mod heal;
 pub mod mass;
 pub mod nurbs;
+pub mod offset_surf;
 pub mod pieces;
 pub mod poly2;
 pub mod profile;
 pub mod revolve;
 pub mod shape_heal;
 pub mod transform;
+pub mod wrap;
 
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +33,17 @@ use crate::math::Mat4;
 use crate::mesh::{tessellate, MeshBuffers, TessellateOptions};
 use crate::topo::Model;
 
+pub use assembly::{
+    add_instance, add_instance_from_input, assembly_bbox, assembly_mass_from_input,
+    assembly_mass_properties, circular_pattern_instances, circular_pattern_instances_from_input,
+    create_assembly, create_assembly_from_input, flatten_assembly, flatten_from_input,
+    instance_would_cycle, linear_pattern_instances, linear_pattern_instances_from_input,
+    remove_instance, remove_instance_from_input, tessellate_assembly,
+    tessellate_assembly_from_input, transform_instance, transform_instance_from_input,
+    AddInstanceInput, AssemblyEdit, AssemblyRefInput, CircularPatternInstancesInput,
+    CreateAssemblyInput, LinearPatternInstancesInput, RemoveInstanceInput, TessellateAssemblyInput,
+    TransformInstanceInput,
+};
 pub use boolean::{
     boolean_from_input, boolean_models, boolean_models_opts, cut_from_input, imprint_body,
     imprint_curve, imprint_from_input, split_body_from_input, split_by_plane, BooleanInput,
@@ -43,7 +57,8 @@ pub use edit::{
 pub use extrude::{extrude, extrude_from_input, ExtrudeExtent, ExtrudeInput};
 pub use finish::{
     chamfer, chamfer_from_input, fillet, fillet_from_input, shell, shell_from_input, thicken,
-    thicken_from_input, ChamferInput, FilletInput, ShellInput, ThickenInput,
+    thicken_from_input, variable_radius_fillet, variable_radius_fillet_from_input, ChamferInput,
+    FilletInput, ShellInput, ThickenInput, VariableRadiusFilletInput,
 };
 pub use heal::{
     delete_face, delete_face_from_input, draft_face, draft_from_input, offset_edge,
@@ -51,25 +66,22 @@ pub use heal::{
     remove_redundant_from_input, DeleteFaceInput, DraftFaceInput, OffsetEdgeInput,
     OffsetFaceLoopInput, RemoveRedundantInput,
 };
+pub use mass::{mass_properties, MassProperties};
+pub use offset_surf::{
+    offset_surface, offset_surface_from_input, thicken_nurbs, thicken_nurbs_from_input,
+    OffsetSurfaceInput, ThickenNurbsInput,
+};
+pub use profile::{PolyLoop, PolyProfile, PolyProfileDto};
+pub use revolve::{revolve, revolve_from_input, RevolveInput};
 pub use shape_heal::{
     heal_body, heal_from_input, heal_model, raise_entity_tolerances, EdgeSew, HealBodyInput,
     HealOptions, HealReport, HealResult, VertexMerge,
 };
-pub use assembly::{
-    add_instance, add_instance_from_input, assembly_bbox, assembly_mass_from_input,
-    assembly_mass_properties, circular_pattern_instances, circular_pattern_instances_from_input,
-    create_assembly, create_assembly_from_input, flatten_assembly, flatten_from_input,
-    instance_would_cycle, linear_pattern_instances, linear_pattern_instances_from_input,
-    remove_instance, remove_instance_from_input, tessellate_assembly, tessellate_assembly_from_input,
-    transform_instance, transform_instance_from_input, AddInstanceInput, AssemblyEdit,
-    AssemblyRefInput, CircularPatternInstancesInput, CreateAssemblyInput,
-    LinearPatternInstancesInput, RemoveInstanceInput, TessellateAssemblyInput,
-    TransformInstanceInput,
-};
-pub use mass::{mass_properties, MassProperties};
-pub use profile::{PolyLoop, PolyProfile, PolyProfileDto};
-pub use revolve::{revolve, revolve_from_input, RevolveInput};
 pub use transform::{circular_pattern, linear_pattern, mirror_model, transform_model};
+pub use wrap::{
+    unwrap_face, unwrap_face_from_input, wrap_curve_from_input, wrap_curve_to_surface,
+    UnwrapFaceInput, UnwrapResult, WrapCurveInput,
+};
 
 pub use nurbs::{
     bridge_from_input, continuity_from_input, extend_surface_from_input, insert_knot_from_input,
@@ -80,8 +92,8 @@ pub use nurbs::{
     RaiseDegreeInput, RebuildInput, SweepInput, UntrimFaceInput,
 };
 
-/// Phase identifier. Phase 7 adds explicit heal, per-entity tolerances, and assemblies.
-pub const PHASE: u32 = 7;
+/// Phase identifier. Phase 7b adds advanced blends, freeform offsets, wrap/unwrap.
+pub const PHASE: u32 = 8;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", content = "args", rename_all = "snake_case")]
@@ -184,6 +196,11 @@ pub enum Request {
     Rebuild(RebuildInput),
     Continuity(ContinuityInput),
     ProjectCurve(ProjectCurveInput),
+    VariableRadiusFillet(VariableRadiusFilletInput),
+    OffsetSurface(OffsetSurfaceInput),
+    ThickenNurbs(ThickenNurbsInput),
+    WrapCurveToSurface(WrapCurveInput),
+    UnwrapFace(UnwrapFaceInput),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -200,17 +217,35 @@ pub enum Response {
         model: Model,
         warnings: Vec<crate::exchange::StepIssue>,
     },
-    Model { model: Model },
+    /// `{ model, profile, source_area, unwrapped_area }` — unique fields so
+    /// untagged serde wins before [`Response::Model`].
+    Unwrap(UnwrapResult),
+    Model {
+        model: Model,
+    },
     Edit(EditResult),
-    Frame { frame: FrameDto },
-    Mesh { mesh: MeshBuffers },
+    Frame {
+        frame: FrameDto,
+    },
+    Mesh {
+        mesh: MeshBuffers,
+    },
     Mass(MassProperties),
     Check(GeometryCheckReport),
-    Bytes { json: String },
-    Validation { ok: bool, errors: Vec<String> },
-    StepFile { step: String },
+    Bytes {
+        json: String,
+    },
+    Validation {
+        ok: bool,
+        errors: Vec<String>,
+    },
+    StepFile {
+        step: String,
+    },
     Continuity(ContinuityReport),
-    Curve { curve: crate::geom::CurveRec },
+    Curve {
+        curve: crate::geom::CurveRec,
+    },
 }
 
 pub fn eval(req: Request) -> Result<Response, KernelError> {
@@ -334,17 +369,16 @@ pub fn eval(req: Request) -> Result<Response, KernelError> {
             Ok(Response::StepFile { step })
         }
         Request::ImportStep { step, options } => {
-            let r = crate::exchange::import_step_with_options(
-                &step,
-                &options.unwrap_or_default(),
-            )?;
+            let r = crate::exchange::import_step_with_options(&step, &options.unwrap_or_default())?;
             Ok(Response::StepImport {
                 model: r.model,
                 warnings: r.warnings,
             })
         }
         Request::HealBody(input) => Ok(Response::Heal(heal_from_input(&input)?)),
-        Request::CreateAssembly(input) => Ok(Response::Assembly(create_assembly_from_input(&input)?)),
+        Request::CreateAssembly(input) => {
+            Ok(Response::Assembly(create_assembly_from_input(&input)?))
+        }
         Request::AddInstance(input) => Ok(Response::Assembly(add_instance_from_input(&input)?)),
         Request::RemoveInstance(input) => {
             Ok(Response::Assembly(remove_instance_from_input(&input)?))
@@ -352,14 +386,12 @@ pub fn eval(req: Request) -> Result<Response, KernelError> {
         Request::TransformInstance(input) => {
             Ok(Response::Assembly(transform_instance_from_input(&input)?))
         }
-        Request::LinearPatternInstances(input) => {
-            Ok(Response::Assembly(linear_pattern_instances_from_input(&input)?))
-        }
-        Request::CircularPatternInstances(input) => {
-            Ok(Response::Assembly(circular_pattern_instances_from_input(
-                &input,
-            )?))
-        }
+        Request::LinearPatternInstances(input) => Ok(Response::Assembly(
+            linear_pattern_instances_from_input(&input)?,
+        )),
+        Request::CircularPatternInstances(input) => Ok(Response::Assembly(
+            circular_pattern_instances_from_input(&input)?,
+        )),
         Request::FlattenAssembly(input) => Ok(Response::Model {
             model: flatten_from_input(&input)?,
         }),
@@ -421,5 +453,14 @@ pub fn eval(req: Request) -> Result<Response, KernelError> {
         Request::ProjectCurve(input) => Ok(Response::Curve {
             curve: project_curve_from_input(&input)?,
         }),
+        Request::VariableRadiusFillet(input) => {
+            Ok(Response::Edit(variable_radius_fillet_from_input(&input)?))
+        }
+        Request::OffsetSurface(input) => Ok(Response::Edit(offset_surface_from_input(&input)?)),
+        Request::ThickenNurbs(input) => Ok(Response::Edit(thicken_nurbs_from_input(&input)?)),
+        Request::WrapCurveToSurface(input) => Ok(Response::Curve {
+            curve: wrap_curve_from_input(&input)?,
+        }),
+        Request::UnwrapFace(input) => Ok(Response::Unwrap(unwrap_face_from_input(&input)?)),
     }
 }

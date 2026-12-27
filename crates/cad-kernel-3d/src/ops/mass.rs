@@ -329,16 +329,89 @@ fn sphere_flux(
     frame: cad_geom_curves::Frame,
     sign: f64,
 ) -> Result<(f64, f64), KernelError> {
+    let (outer, _) = face_loop_points(model, face).unwrap_or((Vec::new(), Vec::new()));
+    if outer.len() >= 3 {
+        // Bounded spherical patch (e.g. 3-edge corner): barycentric
+        // subdivision of each spherical triangle, then divergence theorem.
+        let mut flux = 0.0;
+        let mut area = 0.0;
+        let n_sub = 12usize;
+        let n = outer.len();
+        for i in 1..n - 1 {
+            spherical_tri_flux(
+                center,
+                radius,
+                outer[0],
+                outer[i],
+                outer[i + 1],
+                n_sub,
+                &mut flux,
+                &mut area,
+            );
+        }
+        let _ = frame;
+        return Ok((sign * flux / 3.0, area));
+    }
     let _ = (model, face);
     // Full sphere (typical of a 180° meridian revolve): 4/3 π r³.
-    // Partial spherical faces: integrate over the UV of the stored frame.
     let area = 4.0 * std::f64::consts::PI * radius * radius;
-    let pn = center.to_vec().dot(frame.z_dir); // unused for full sphere
-    let _ = pn;
-    // For a closed spherical shell face covering the whole sphere:
-    // p = c + r n, p·n = c·n + r, ∫ c·n dA = 0, ∫ r dA = r * 4π r², flux/3 = 4/3 π r³
     let flux = radius * area;
     Ok((sign * flux / 3.0, area))
+}
+
+fn on_sphere(
+    center: Point3,
+    radius: f64,
+    a: Point3,
+    b: Point3,
+    c: Point3,
+    wa: f64,
+    wb: f64,
+    wc: f64,
+) -> Point3 {
+    let v = (a - center) * wa + (b - center) * wb + (c - center) * wc;
+    center + v.normalized().unwrap_or(cad_geom_curves::Vec3::Z) * radius
+}
+
+fn spherical_tri_flux(
+    center: Point3,
+    radius: f64,
+    a: Point3,
+    b: Point3,
+    c: Point3,
+    n: usize,
+    flux: &mut f64,
+    area: &mut f64,
+) {
+    let n = n.max(1);
+    let map = |i: usize, j: usize| {
+        let wa = 1.0 - (i + j) as f64 / n as f64;
+        let wb = i as f64 / n as f64;
+        let wc = j as f64 / n as f64;
+        on_sphere(center, radius, a, b, c, wa, wb, wc)
+    };
+    let mut add = |p0: Point3, p1: Point3, p2: Point3| {
+        let nrm = (p1 - p0).cross(p2 - p0);
+        let da = nrm.length() * 0.5;
+        *area += da;
+        let mid = Point3::new(
+            (p0.x + p1.x + p2.x) / 3.0,
+            (p0.y + p1.y + p2.y) / 3.0,
+            (p0.z + p1.z + p2.z) / 3.0,
+        );
+        let n_hat = (mid - center)
+            .normalized()
+            .unwrap_or(cad_geom_curves::Vec3::Z);
+        *flux += mid.to_vec().dot(n_hat) * da;
+    };
+    for i in 0..n {
+        for j in 0..n - i {
+            add(map(i, j), map(i + 1, j), map(i, j + 1));
+            if i + j + 1 < n {
+                add(map(i + 1, j), map(i + 1, j + 1), map(i, j + 1));
+            }
+        }
+    }
 }
 
 fn torus_flux(
@@ -471,7 +544,7 @@ pub fn sample_edge(
             CurveRec::Line { .. } => vec![pa, pb],
             CurveRec::Circle { radius, .. }
             | CurveRec::Arc { radius, .. }
-            |             CurveRec::Ellipse {
+            | CurveRec::Ellipse {
                 x_radius: radius, ..
             } => {
                 let t0 = e.t_start;
@@ -587,11 +660,10 @@ pub fn face_triangles_opts(
             curve_steps(*major_radius + *minor_radius, TAU, chord_tol, angle_tol),
             curve_steps(*minor_radius, TAU, chord_tol, angle_tol),
         ),
-        SurfaceRec::Nurbs { .. } => {
-            rec.as_nurbs()
-                .map(|s| s.tessellate(chord_tol, angle_tol))
-                .unwrap_or_default()
-        }
+        SurfaceRec::Nurbs { .. } => rec
+            .as_nurbs()
+            .map(|s| s.tessellate(chord_tol, angle_tol))
+            .unwrap_or_default(),
     };
     if reversed {
         for t in &mut tris {

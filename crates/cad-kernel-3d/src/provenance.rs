@@ -67,6 +67,10 @@ pub enum FeatureRole {
     Fillet {
         source_edge_id: String,
     },
+    /// Spherical / NURBS patch at a 3-edge corner (Phase 7b).
+    CornerBlend {
+        source_edge_ids: Vec<String>,
+    },
     Chamfer {
         source_edge_id: String,
     },
@@ -281,6 +285,22 @@ impl Provenance {
                 escape_id_part(feature_id),
                 escape_id_part(source_edge_id)
             )),
+            Provenance::Feature {
+                feature_id,
+                role: FeatureRole::CornerBlend { source_edge_ids },
+                ..
+            } => {
+                let mut ids = source_edge_ids.clone();
+                ids.sort();
+                EntityId(format!(
+                    "f:feat/{}/corner/{}",
+                    escape_id_part(feature_id),
+                    ids.iter()
+                        .map(|s| escape_id_part(s))
+                        .collect::<Vec<_>>()
+                        .join("+")
+                ))
+            }
             Provenance::Feature {
                 feature_id,
                 role: FeatureRole::Chamfer { source_edge_id },

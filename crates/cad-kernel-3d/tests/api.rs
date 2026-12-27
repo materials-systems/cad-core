@@ -1,17 +1,17 @@
-//! Version / capability API (Phase 7 operations list).
+//! Version / capability API (Phase 7b operations list).
 
 use cad_kernel_3d::{capabilities, version, API_VERSION};
 
 #[test]
-fn reports_api_version_seven() {
+fn reports_api_version_eight() {
     let v = version();
     assert_eq!(v.api, API_VERSION);
-    assert_eq!(v.api, 7);
+    assert_eq!(v.api, 8);
     assert_eq!(v.crate_version, env!("CARGO_PKG_VERSION"));
 }
 
 #[test]
-fn reports_phase_7_operations() {
+fn reports_phase_7b_operations() {
     let caps = capabilities();
     for op in [
         "extrude",
@@ -68,6 +68,11 @@ fn reports_phase_7_operations() {
         "assembly_mass_properties",
         "assembly_bbox",
         "tessellate_assembly",
+        "variable_radius_fillet",
+        "offset_surface",
+        "thicken_nurbs",
+        "wrap_curve_to_surface",
+        "unwrap_face",
     ] {
         assert!(caps.iter().any(|c| c == op), "missing capability {op}");
     }

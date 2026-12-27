@@ -2,8 +2,9 @@
 
 3D CAD geometry kernel for cad-core (Apache-2.0), compiled to WASM.
 
-Phase 7: explicit `heal_body`, per-entity tolerances, and assemblies /
-instances on top of Phase 0–6 (NURBS, loft/sweep/pipe, analytic B-Rep,
+Phase 7b (API 8): variable-radius fillets, 3-edge corner blends, NURBS
+sheet offset/thicken, cylindrical/conical draft, wrap/unwrap — on top of
+Phase 0–7 (heal, assemblies, NURBS, loft/sweep/pipe, analytic B-Rep,
 booleans, fillets/shells, STEP). General NURBS–NURBS intersection is
 structured `Unsupported`. Entity mapping: `docs/step-mapping.md`.
 
