@@ -1,5 +1,81 @@
 # HANDOFF
 
+## Priority 2: Plasticity-style viewport gizmos + numeric HUD (this PR)
+
+### Goal
+
+Make the 3D editor feel tactile like Plasticity: contextual viewport
+gizmos on selected geometry with live drag preview, and a compact
+floating numeric HUD. Clean-room Apache-2.0 only (zero GPL/LGPL/AGPL,
+zero Plasticity source). OCCT stays the default 3D backend; gizmos
+must work with the existing editor store/commands and both OCCT and
+opt-in Rust 3D. Review-only; do not merge.
+
+### Done so far
+
+- **Face push/pull** — planar face selection shows a directional arrow
+  along the face normal at the centroid. Drag previews a ghost face;
+  mouseup commits an undoable `faceOffset` feature. Esc cancels.
+- **Edge fillet / chamfer** — selected edges (Shift-additive) show a
+  radial handle at the midpoint. Drag sets radius live (preview ring).
+  Compact F/C pills and hotkeys `F` / `C` toggle fillet vs chamfer.
+  Mouseup commits `fillet` / `chamfer` with `edgeIndices`. Esc cancels.
+- **Body transform** — with a body selected, `G` / `R` or the 3D Select
+  menu Move/Rotate toggles RGB axis arrows (translate) or rings
+  (rotate). Axis-constrained drag; Shift = fine snap (0.1 mm / 1°) vs
+  coarse (1 mm / 5° / 0.5 mm radius). Mouseup commits a new
+  `transform` feature (Euler XYZ about body centroid, then translate).
+  Without a body selected, `R` still resets the view.
+- **Numeric HUD** — while a gizmo drag is active, a floating input
+  near the handle shows distance (mm), radius (mm), or angle (°).
+  Typing an exact value + Enter commits; Esc cancels. Live drag
+  updates are ignored once the user is typing.
+- **Backends** — `transform` rebuilds via rust-3d `kernel3d_eval`
+  `transform` (column-major 4×4) when that backend is selected,
+  otherwise OCCT `transform(shape, matrix12)` (3×4 row-major).
+  Face offset / fillet / chamfer reuse the existing dual-backend
+  rebuild path.
+- **Tests** — gizmo math (ray-to-axis, plane drag, radius, snap,
+  Mat4/OCCT 3×4), HUD commit/cancel state machine, mesh anchors,
+  transform feature parent/consume.
+
+### Files that matter
+
+- `packages/cad-core/src/viewports/gizmos/{math,hudState,geometry,objects,controller,types,NumericHud}.ts(x)`
+- `packages/cad-core/src/viewports/gizmos/{math,hudState,geometry}.test.ts`
+- `packages/cad-core/src/viewports/{Viewport3D,Viewport3DChrome,rebuildFeatures}.ts(x)`
+- `packages/cad-core/src/store/cadStore.ts`
+- `packages/cad-core/src/domain/{types,features,featureMeasurements}.ts`
+- `packages/cad-core/src/domain/features.transform.test.ts`
+- `packages/cad-core/src/kernel3d/rebuildAdapter.ts`
+- `packages/cad-core/src/ui/FeaturePanel.tsx`
+- `packages/cad-core/src/index.css`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Live-test in the demo 3D viewport (OCCT default): extrude a box,
+   pick a planar face and drag the arrow; pick an edge, toggle F/C,
+   drag radius; select the body, press G then R, type an exact value
+   in the HUD and Enter. Undo each commit. Esc mid-drag must restore
+   the mesh.
+2. Repeat with **Rust 3D (experimental)** selected: face offset, edge
+   fillet, and body move should rebuild without falling back unless
+   the rust op is Unsupported.
+
+### Open questions
+
+- Assembly *instances* are kernel-level (`transform_instance`); the
+  editor gizmo currently transforms the selected solid *body* via a
+  `transform` feature. Should instance-level gizmos be a follow-up
+  once assemblies are first-class in the feature tree?
+- Transform is a new feature (history) rather than mutating the
+  source solid in place. Is that the right Plasticity analogue, or
+  should Move/Rotate be a live pose on the terminal body?
+- Multi-edge fillet still uses `edgeIndices` (OCCT/rust list order).
+  Storing rust provenance `edgeKeys` on the feature is still open
+  from the tessellation handoff.
+
 ## Step 5: 2D drafting sheet generators (this PR)
 
 ### Goal

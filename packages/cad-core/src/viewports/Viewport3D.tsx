@@ -159,6 +159,9 @@ import {
 import { getViewport3dHooks } from "../core";
 import { useViewportChromeHost } from "../ui/ChromeMenu";
 import { Viewport3DChrome } from "./Viewport3DChrome";
+import { ViewportGizmos } from "./gizmos/controller";
+import { NumericHud } from "./gizmos/NumericHud";
+import type { BlendKind, GizmoCommit, GizmoHudView } from "./gizmos/types";
 import {
   DEFAULT_VIEW_DIR,
   DEFAULT_VIEW_UP,
@@ -193,6 +196,55 @@ const SKETCH_Z = 0.12;
 
 const REBUILD_DEBOUNCE_MS = 80;
 const CLICK_DRAG_PX = 5;
+
+function applyGizmoCommit(commit: GizmoCommit, setHint: (s: string) => void): void {
+  const store = useCadStore.getState();
+  if (commit.kind === "face-push") {
+    if (
+      !store.selectedFace ||
+      store.selectedFace.featureId !== commit.featureId ||
+      store.selectedFace.faceKey !== commit.faceKey
+    ) {
+      store.setSelectedFace({
+        featureId: commit.featureId,
+        faceKey: commit.faceKey,
+      });
+    }
+    store.addFaceOffsetOnSelected(commit.distanceMm, "offset");
+    setHint(`Face push/pull ${commit.distanceMm} mm`);
+    return;
+  }
+  if (commit.kind === "edge-blend") {
+    store.addBlendOnSelectedEdges(
+      commit.blend,
+      commit.valueMm,
+      commit.edgeIndices.length > 0 ? commit.edgeIndices : undefined,
+    );
+    setHint(
+      commit.blend === "fillet"
+        ? `Fillet R${commit.valueMm} mm`
+        : `Chamfer ${commit.valueMm} mm`,
+    );
+    return;
+  }
+  if (commit.kind === "translate") {
+    store.addTransformOnSelected({ translationMm: commit.translationMm });
+    setHint(
+      `Move (${commit.translationMm.x}, ${commit.translationMm.y}, ${commit.translationMm.z}) mm`,
+    );
+    return;
+  }
+  store.addTransformOnSelected({
+    translationMm: { x: 0, y: 0, z: 0 },
+    rotationDeg: {
+      x: commit.axis === "x" ? commit.angleDeg : 0,
+      y: commit.axis === "y" ? commit.angleDeg : 0,
+      z: commit.axis === "z" ? commit.angleDeg : 0,
+    },
+    pivotMm: commit.pivotMm,
+  });
+  setHint(`Rotate ${commit.axis.toUpperCase()} ${commit.angleDeg}°`);
+}
 
 type SimulationPickStore = {
   addContactPickedFace?: (face: {
@@ -572,6 +624,10 @@ export function Viewport3D() {
   const sceneSelection = useCadStore((s) => s.sceneSelection);
   const selectedFace = useCadStore((s) => s.selectedFace);
   const selectedFaceInfo = useCadStore((s) => s.selectedFaceInfo);
+  const selectedEdge = useCadStore((s) => s.selectedEdge);
+  const selectedEdges = useCadStore((s) => s.selectedEdges);
+  const transformMode = useCadStore((s) => s.transformMode);
+  const setTransformMode = useCadStore((s) => s.setTransformMode);
   const addLayerOnFace = useCadStore((s) => s.addLayerOnFace);
   const setBodyColor = useCadStore((s) => s.setBodyColor);
   const setFaceColor = useCadStore((s) => s.setFaceColor);
@@ -729,6 +785,13 @@ export function Viewport3D() {
   const applyLineViewNowRef = useRef<() => void>(() => {});
   const lineViewTokenRef = useRef(0);
   const sliceIndicatorRef = useRef<THREE.Group | null>(null);
+  const gizmoRuntimeRef = useRef<ViewportGizmos | null>(null);
+  const [blendKind, setBlendKind] = useState<BlendKind>("fillet");
+  const blendKindRef = useRef(blendKind);
+  blendKindRef.current = blendKind;
+  const [gizmoHud, setGizmoHud] = useState<GizmoHudView | null>(null);
+  const setGizmoHudRef = useRef(setGizmoHud);
+  setGizmoHudRef.current = setGizmoHud;
 
   const hasSolidFeatures = listFeatures(doc).some(
     (f) => isSolidFeature(f) && !f.suppressed,
@@ -866,6 +929,9 @@ export function Viewport3D() {
       j: number;
       plane: THREE.Plane;
     } | null = null;
+    const gizmos = new ViewportGizmos(scene);
+    gizmoRuntimeRef.current = gizmos;
+    const publishHud = () => setGizmoHudRef.current(gizmos.hudView());
     const disposeFaceOffsetGhost = () => {
       if (!faceOffsetGhost) return;
       scene.remove(faceOffsetGhost);
@@ -1532,6 +1598,16 @@ export function Viewport3D() {
         (e.button === 0 && !e.altKey && tool === "pan");
       regionPending = false;
       regionDragRef.current = null;
+      if (
+        !panDrag &&
+        e.button === 0 &&
+        !e.altKey &&
+        gizmos.pointerDown(e, camera, renderer.domElement, meshes)
+      ) {
+        publishHud();
+        host.setPointerCapture(e.pointerId);
+        return;
+      }
       // Alt+drag on a selected profile = extrude/revolve (Shift = revolve)
       if (!panDrag && e.altKey && !filletFeatureId) {
         const store = useCadStore.getState();
@@ -1665,6 +1741,13 @@ export function Viewport3D() {
         host.releasePointerCapture(e.pointerId);
       } catch {
         /* */
+      }
+      if (gizmos.dragging) {
+        const commit = gizmos.pointerUp();
+        publishHud();
+        if (commit) applyGizmoCommit(commit, setHint);
+        else setHint("Gizmo cancelled");
+        return;
       }
       if (regionSession) {
         const overlay = regionOverlayRef.current;
@@ -2379,7 +2462,7 @@ export function Viewport3D() {
               );
               return;
             }
-            store.setSelectedEdge(edge);
+            store.setSelectedEdge(edge, { additive: e.shiftKey });
             const edgeTool = store.activeTool === "edgeMove";
             setHint(
               edgeTool
@@ -2418,11 +2501,14 @@ export function Viewport3D() {
               return;
             }
             const edgeKey = (await occtEdgeKey(shape, idx)) ?? String(idx);
-            store.setSelectedEdge({
-              featureId: fid,
-              edgeKey,
-              edgeIndex: idx,
-            });
+            store.setSelectedEdge(
+              {
+                featureId: fid,
+                edgeKey,
+                edgeIndex: idx,
+              },
+              { additive: e.shiftKey },
+            );
             const edgeTool = store.activeTool === "edgeMove";
             setHint(
               edgeTool
@@ -2594,7 +2680,14 @@ export function Viewport3D() {
       hoveredFaceKeyRef.current = key;
     };
     const onMove = (e: PointerEvent) => {
+      if (gizmos.dragging) {
+        gizmos.pointerMove(e, camera, renderer.domElement);
+        publishHud();
+        moved = true;
+        return;
+      }
       if (!dragging) {
+        gizmos.pointerMoveHover(e, camera, renderer.domElement);
         const store = useCadStore.getState();
         if (
           planePickActiveRef.current ||
@@ -2860,6 +2953,7 @@ export function Viewport3D() {
 
     const tick = () => {
       syncCamera();
+      gizmos.tick(camera, renderer.domElement);
       renderer.render(scene, camera);
       raf = requestAnimationFrame(tick);
     };
@@ -2883,6 +2977,8 @@ export function Viewport3D() {
       sketchLinesRef.current = [];
       disposeLineObjects(scene, lineViewLinesRef.current);
       disposeFaceOffsetGhost();
+      gizmos.dispose();
+      gizmoRuntimeRef.current = null;
       disposeObjectTree(sliceIndicatorRef.current, scene);
       sliceIndicatorRef.current = null;
       disposeMeshes();
@@ -3296,6 +3392,115 @@ export function Viewport3D() {
     faceHighlightRef.current = group;
   }, [sceneSelection, selectedFace, selectedFaceInfo, docRebuildSig]);
 
+  useEffect(() => {
+    const gizmos = gizmoRuntimeRef.current;
+    const cam = cameraRef.current;
+    const host = hostRef.current;
+    if (!gizmos || !cam || !host) return;
+    const store = useCadStore.getState();
+    gizmos.setBlendKind(blendKind);
+    const bodyId =
+      store.sceneSelection.find((i) => i.kind === "body")?.featureId ??
+      (transformMode !== "off" &&
+      store.activeFeatureId &&
+      store.doc.features?.[store.activeFeatureId] &&
+      isSolidFeature(store.doc.features[store.activeFeatureId]!)
+        ? store.activeFeatureId
+        : null);
+    gizmos.sync(
+      {
+        transformMode,
+        blendKind,
+        planarFace:
+          transformMode === "off" &&
+          selectedFace &&
+          selectedFaceInfo?.planar
+            ? {
+                featureId: selectedFace.featureId,
+                faceKey: selectedFace.faceKey,
+                normal:
+                  selectedFaceInfo.hitNormal ?? selectedFaceInfo.normal,
+              }
+            : null,
+        edges:
+          transformMode === "off"
+            ? selectedEdges.length > 0
+              ? selectedEdges
+              : selectedEdge
+                ? [selectedEdge]
+                : []
+            : [],
+        bodyFeatureId: bodyId,
+      },
+      solidMeshesRef.current,
+      cam,
+      host,
+    );
+    setGizmoHud(gizmos.hudView());
+    const mesh = bodyId
+      ? solidMeshesRef.current.find((m) => m.userData.featureId === bodyId)
+      : selectedEdges[0]
+        ? solidMeshesRef.current.find(
+            (m) => m.userData.featureId === selectedEdges[0]!.featureId,
+          )
+        : null;
+    const rust = mesh?.userData.edgePolylines as MeshEdgePolyline[] | undefined;
+    if (
+      mesh &&
+      selectedEdges.length > 0 &&
+      (!rust || rust.length === 0)
+    ) {
+      const shape = getFeatureShape(mesh.userData.featureId as string);
+      if (!shape) return;
+      let cancelled = false;
+      void occtEdgePolylines(shape).then((edges) => {
+        if (cancelled || !edges || !gizmoRuntimeRef.current) return;
+        gizmos.attachOcctEdges(mesh, edges);
+        gizmos.sync(
+          {
+            transformMode,
+            blendKind,
+            planarFace:
+              transformMode === "off" &&
+              selectedFace &&
+              selectedFaceInfo?.planar
+                ? {
+                    featureId: selectedFace.featureId,
+                    faceKey: selectedFace.faceKey,
+                    normal:
+                      selectedFaceInfo.hitNormal ?? selectedFaceInfo.normal,
+                  }
+                : null,
+            edges:
+              transformMode === "off"
+                ? selectedEdges.length > 0
+                  ? selectedEdges
+                  : selectedEdge
+                    ? [selectedEdge]
+                    : []
+                : [],
+            bodyFeatureId: bodyId,
+          },
+          solidMeshesRef.current,
+          cam,
+          host,
+        );
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [
+    sceneSelection,
+    selectedFace,
+    selectedFaceInfo,
+    selectedEdge,
+    selectedEdges,
+    transformMode,
+    blendKind,
+    docRebuildSig,
+  ]);
+
   const frameAllSolids = (camera: THREE.Camera): boolean => {
     const solids = solidMeshesRef.current;
     if (solids.length === 0) return false;
@@ -3351,6 +3556,19 @@ export function Viewport3D() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === "escape") {
+        const gizmos = gizmoRuntimeRef.current;
+        if (gizmos?.cancel()) {
+          e.preventDefault();
+          setGizmoHud(gizmos.hudView());
+          setHint("Gizmo cancelled");
+          return;
+        }
+        if (useCadStore.getState().transformMode !== "off") {
+          e.preventDefault();
+          useCadStore.getState().setTransformMode("off");
+          setHint("Transform off");
+          return;
+        }
         invalidateContextMenuSession(ctxMenuSessionRef.current);
         if (regionDragRef.current) {
           e.preventDefault();
@@ -3416,22 +3634,52 @@ export function Viewport3D() {
           );
           return next;
         });
-      } else if (k === "r") {
-        e.preventDefault();
-        const cam = cameraRef.current;
-        if (!cam) return;
-        setActiveView(null);
-        if (frameAllSolids(cam)) {
-          setHint("View reset (R)");
+      } else if (k === "g" || k === "r") {
+        const store = useCadStore.getState();
+        const hasBody =
+          store.sceneSelection.some((i) => i.kind === "body") ||
+          (store.activeFeatureId != null &&
+            store.doc.features?.[store.activeFeatureId] &&
+            isSolidFeature(store.doc.features[store.activeFeatureId]!));
+        if (hasBody || store.transformMode !== "off") {
+          e.preventDefault();
+          const next = k === "g" ? "translate" : "rotate";
+          const mode = store.transformMode === next ? "off" : next;
+          store.setTransformMode(mode);
+          setHint(
+            mode === "off"
+              ? next === "translate"
+                ? "Move off"
+                : "Rotate off"
+              : next === "translate"
+                ? "Move (G) — drag an axis"
+                : "Rotate (R) — drag a ring",
+          );
           return;
         }
-        frameCamera(
-          cam,
-          lookAtRef.current,
-          frameRadiusRef.current,
-          aspectRef.current,
-        );
-        setHint("View reset (R)");
+        if (k === "r") {
+          e.preventDefault();
+          const cam = cameraRef.current;
+          if (!cam) return;
+          setActiveView(null);
+          if (frameAllSolids(cam)) {
+            setHint("View reset (R)");
+            return;
+          }
+          frameCamera(
+            cam,
+            lookAtRef.current,
+            frameRadiusRef.current,
+            aspectRef.current,
+          );
+          setHint("View reset (R)");
+        }
+      } else if (k === "f" || k === "c") {
+        const st = useCadStore.getState();
+        if (st.selectedEdges.length === 0 && !st.selectedEdge) return;
+        e.preventDefault();
+        setBlendKind(k === "f" ? "fillet" : "chamfer");
+        setHint(k === "f" ? "Fillet (F)" : "Chamfer (C)");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -4020,6 +4268,38 @@ export function Viewport3D() {
               )}
           </svg>
         )}
+        <NumericHud
+          visible={!!gizmoHud?.visible}
+          kind={gizmoHud?.kind ?? "distance"}
+          text={gizmoHud?.text ?? ""}
+          unit={gizmoHud?.unit ?? "mm"}
+          screen={gizmoHud?.screen ?? { x: 0, y: 0 }}
+          blendMode={gizmoHud?.blendMode}
+          onTextChange={(text) => {
+            const gizmos = gizmoRuntimeRef.current;
+            if (!gizmos) return;
+            gizmos.setHudText(text);
+            setGizmoHud(gizmos.hudView());
+          }}
+          onCommit={() => {
+            const gizmos = gizmoRuntimeRef.current;
+            if (!gizmos) return;
+            const commit = gizmos.commitTyped();
+            setGizmoHud(gizmos.hudView());
+            if (commit) applyGizmoCommit(commit, setHint);
+          }}
+          onCancel={() => {
+            const gizmos = gizmoRuntimeRef.current;
+            gizmos?.cancel();
+            setGizmoHud(gizmos?.hudView() ?? null);
+            setHint("Gizmo cancelled");
+          }}
+          onBlendChange={(kind) => {
+            setBlendKind(kind);
+            gizmoRuntimeRef.current?.setBlendKind(kind);
+            setHint(kind === "fillet" ? "Fillet (F)" : "Chamfer (C)");
+          }}
+        />
         <MeasurementCallouts
           items={featureCalloutItems}
           unit={doc.unit}
@@ -4175,6 +4455,8 @@ export function Viewport3D() {
             explodedView={explodedView}
             patchExplodedView={patchExplodedView}
             explodedBodyCount={explodedBodyCount}
+            transformMode={transformMode}
+            setTransformMode={setTransformMode}
           />,
           chromeHost,
         )}

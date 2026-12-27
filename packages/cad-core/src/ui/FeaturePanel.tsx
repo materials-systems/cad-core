@@ -79,6 +79,7 @@ import type {
   SurfaceFeature,
   SweepFeature,
   ThickenFeature,
+  TransformFeature,
   ToolId,
 } from "../domain/types";
 import { useMessages } from "../i18n";
@@ -830,6 +831,7 @@ function featuresHaveSuppression(
 
 function featureToolId(f: CadFeature): ToolId | null {
   if (f.kind === "mirror") return "featureMirror";
+  if (f.kind === "transform") return "move";
   if (f.kind === "boolean") return f.op;
   if (f.kind === "sketch") return null;
   const id = f.kind as ToolId;
@@ -2503,6 +2505,128 @@ function NurbsNetParams({
   );
 }
 
+function TransformParams({
+  feature,
+  onChange,
+}: {
+  feature: TransformFeature;
+  onChange: (f: CadFeature) => void;
+}) {
+  const t = feature.translationMm;
+  const r = feature.rotationDeg ?? { x: 0, y: 0, z: 0 };
+  const p = feature.pivotMm ?? { x: 0, y: 0, z: 0 };
+  return (
+    <>
+      <div className="param-triple">
+        <label className="field">
+          <span>ΔX</span>
+          <input
+            type="number"
+            step={0.1}
+            value={t.x}
+            onChange={(e) =>
+              onChange({
+                ...feature,
+                translationMm: { ...t, x: Number(e.target.value) || 0 },
+              })
+            }
+          />
+        </label>
+        <label className="field">
+          <span>ΔY</span>
+          <input
+            type="number"
+            step={0.1}
+            value={t.y}
+            onChange={(e) =>
+              onChange({
+                ...feature,
+                translationMm: { ...t, y: Number(e.target.value) || 0 },
+              })
+            }
+          />
+        </label>
+        <label className="field">
+          <span>ΔZ</span>
+          <input
+            type="number"
+            step={0.1}
+            value={t.z}
+            onChange={(e) =>
+              onChange({
+                ...feature,
+                translationMm: { ...t, z: Number(e.target.value) || 0 },
+              })
+            }
+          />
+        </label>
+      </div>
+      <div className="param-triple">
+        <label className="field">
+          <span>Rx°</span>
+          <input
+            type="number"
+            step={1}
+            value={r.x}
+            onChange={(e) =>
+              onChange({
+                ...feature,
+                rotationDeg: { ...r, x: Number(e.target.value) || 0 },
+              })
+            }
+          />
+        </label>
+        <label className="field">
+          <span>Ry°</span>
+          <input
+            type="number"
+            step={1}
+            value={r.y}
+            onChange={(e) =>
+              onChange({
+                ...feature,
+                rotationDeg: { ...r, y: Number(e.target.value) || 0 },
+              })
+            }
+          />
+        </label>
+        <label className="field">
+          <span>Rz°</span>
+          <input
+            type="number"
+            step={1}
+            value={r.z}
+            onChange={(e) =>
+              onChange({
+                ...feature,
+                rotationDeg: { ...r, z: Number(e.target.value) || 0 },
+              })
+            }
+          />
+        </label>
+      </div>
+      <label className="field">
+        <span>Pivot (mm)</span>
+        <input
+          value={`${p.x}, ${p.y}, ${p.z}`}
+          readOnly
+          title="Rotation pivot in world millimetres"
+        />
+      </label>
+      <label className="field">
+        <span>Suppress</span>
+        <input
+          type="checkbox"
+          checked={!!feature.suppressed}
+          onChange={(e) =>
+            onChange({ ...feature, suppressed: e.target.checked })
+          }
+        />
+      </label>
+    </>
+  );
+}
+
 function EdgeMoveParams({
   feature,
   onChange,
@@ -3172,6 +3296,9 @@ function FeatureParams({
       )}
       {feature.kind === "imprint" && (
         <ImprintParams feature={feature} onChange={onChange} />
+      )}
+      {feature.kind === "transform" && (
+        <TransformParams feature={feature} onChange={onChange} />
       )}
       {feature.kind === "surface" && (
         <SurfaceParams feature={feature} onChange={onChange} />

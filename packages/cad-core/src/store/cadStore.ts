@@ -53,6 +53,7 @@ import {
   createSketchFeature,
   createSweepFeature,
   createThickenFeature,
+  createTransformFeature,
   isSolidFeature,
   listFeatures,
   listTerminalSolidIds,
@@ -155,6 +156,7 @@ import {
   DEFAULT_EXPLODED_VIEW,
   type ExplodedViewState,
 } from "../viewports/explodedView";
+import type { TransformGizmoMode } from "../viewports/gizmos/types";
 
 const MAX_HISTORY = 100;
 
@@ -209,6 +211,13 @@ export interface CadCoreState {
   } | null;
   /** Last edge picked in 3D (edge filter / edgeMove tool). */
   selectedEdge: import("../domain/topology").EdgeRef | null;
+  /** Multi-edge selection for fillet/chamfer gizmos (Shift+click). */
+  selectedEdges: import("../domain/topology").EdgeRef[];
+  /**
+   * Body/instance transform gizmo: off, translate (G), or rotate (R).
+   * Runtime only — not persisted.
+   */
+  transformMode: TransformGizmoMode;
   /** Last OCCT edge counts by feature id (for fillet UI). */
   edgeCounts: Record<string, number>;
   /** Last feature rebuild statuses (Features panel badges). */
@@ -306,7 +315,9 @@ export interface CadCoreState {
   ) => void;
   setSelectedEdge: (
     edge: import("../domain/topology").EdgeRef | null,
+    opts?: { additive?: boolean },
   ) => void;
+  setTransformMode: (mode: TransformGizmoMode) => void;
   setDraft: (draft: CadCoreState["draft"]) => void;
   setPaletteOpen: (open: boolean) => void;
   setHelpOpen: (open: boolean) => void;
@@ -374,8 +385,18 @@ export interface CadCoreState {
     combine?: ExtrudeFeature["combine"],
     axis?: { entityId?: string; from: Vec2; to: Vec2 },
   ) => void;
-  addFilletOnActive: (radiusMm: number) => void;
-  addChamferOnActive: (distanceMm: number) => void;
+  addFilletOnActive: (radiusMm: number, edgeIndices?: number[]) => void;
+  addChamferOnActive: (distanceMm: number, edgeIndices?: number[]) => void;
+  addBlendOnSelectedEdges: (
+    kind: "fillet" | "chamfer",
+    valueMm: number,
+    edgeIndices?: number[],
+  ) => void;
+  addTransformOnSelected: (opts: {
+    translationMm: { x: number; y: number; z: number };
+    rotationDeg?: { x: number; y: number; z: number };
+    pivotMm?: { x: number; y: number; z: number };
+  }) => void;
   addPatternOnActive: (
     countX: number,
     countY: number,
@@ -589,6 +610,8 @@ export const useCadStore = create<CadCoreState>((set, get) => {
     selectedFace: null,
     selectedFaceInfo: null,
     selectedEdge: null,
+    selectedEdges: [],
+    transformMode: "off",
     // Overwritten by CadCanvas fitSheetInViewport when sheet.mode === "document".
     viewport: { center: { x: 105, y: 148.5 }, scale: 2.5 },
     mode: "2d",
@@ -631,6 +654,21 @@ export const useCadStore = create<CadCoreState>((set, get) => {
     explodedView: { ...DEFAULT_EXPLODED_VIEW },
 
     setTool: (tool) => {
+      if (get().mode === "3d" && (tool === "move" || tool === "rotate")) {
+        set({
+          transformMode: tool === "move" ? "translate" : "rotate",
+          activeTool: "select",
+          draft: null,
+          statusMessage:
+            tool === "move"
+              ? "Move: drag an axis (G). Shift = fine snap. Esc cancels."
+              : "Rotate: drag a ring (R). Shift = fine snap. Esc cancels.",
+        });
+        return;
+      }
+      if (tool !== "move" && tool !== "rotate" && get().transformMode !== "off") {
+        set({ transformMode: "off" });
+      }
       if (
         tool === "union" ||
         tool === "difference" ||
@@ -856,6 +894,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         selectedFace: primary.selectedFace,
         selectedFaceInfo: primary.selectedFace ? get().selectedFaceInfo : null,
         selectedEdge: null,
+        selectedEdges: [],
       });
     },
     pickSceneItem: (pick, additive) => {
@@ -889,6 +928,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         selectedFace: primary.selectedFace,
         selectedFaceInfo: sameFace ? get().selectedFaceInfo : null,
         selectedEdge: null,
+        selectedEdges: [],
         selectedIds: nextIds,
       });
     },
@@ -914,6 +954,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         selectedFace: primary.selectedFace,
         selectedFaceInfo: sameFace ? get().selectedFaceInfo : null,
         selectedEdge: null,
+        selectedEdges: [],
         selectedIds: sketchIds.length > 0 ? [...new Set(sketchIds)] : selectedIds,
       });
     },
@@ -931,13 +972,45 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         selectedFace,
         selectedFaceInfo: selectedFace ? selectedFaceInfo : null,
         selectedEdge: selectedFace ? null : get().selectedEdge,
+        selectedEdges: selectedFace ? [] : get().selectedEdges,
       }),
-    setSelectedEdge: (selectedEdge) =>
+    setSelectedEdge: (selectedEdge, opts) => {
+      if (!selectedEdge) {
+        set({ selectedEdge: null, selectedEdges: [] });
+        return;
+      }
+      const current = get().selectedEdges;
+      const key = `${selectedEdge.featureId}:${selectedEdge.edgeKey}`;
+      let selectedEdges: typeof current;
+      if (opts?.additive) {
+        if (current.some((e) => `${e.featureId}:${e.edgeKey}` === key)) {
+          selectedEdges = current.filter(
+            (e) => `${e.featureId}:${e.edgeKey}` !== key,
+          );
+        } else {
+          selectedEdges = [...current, selectedEdge];
+        }
+      } else {
+        selectedEdges = [selectedEdge];
+      }
       set({
-        selectedEdge,
-        selectedFace: selectedEdge ? null : get().selectedFace,
-        selectedFaceInfo: selectedEdge ? null : get().selectedFaceInfo,
-      }),
+        selectedEdge: selectedEdges[selectedEdges.length - 1] ?? null,
+        selectedEdges,
+        selectedFace: null,
+        selectedFaceInfo: null,
+      });
+    },
+    setTransformMode: (transformMode) => {
+      set({
+        transformMode,
+        statusMessage:
+          transformMode === "translate"
+            ? "Move: drag an axis (Shift = fine snap). Esc cancels."
+            : transformMode === "rotate"
+              ? "Rotate: drag a ring (Shift = fine snap). Esc cancels."
+              : get().statusMessage,
+      });
+    },
     setSelected: (selectedIds) => {
       const doc = get().doc;
       set({ selectedIds: expandSelectionToGroups(doc, selectedIds) });
@@ -1496,19 +1569,28 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       );
     },
 
-    addFilletOnActive: (radiusMm) => {
-      const { doc, activeFeatureId, commit } = get();
+    addFilletOnActive: (radiusMm, edgeIndices) => {
+      const { doc, activeFeatureId, selectedEdge, selectedEdges, commit } =
+        get();
       const srcId =
-        activeFeatureId &&
+        selectedEdge?.featureId ??
+        (activeFeatureId &&
         doc.features?.[activeFeatureId] &&
         isSolidFeature(doc.features[activeFeatureId]!)
           ? activeFeatureId
-          : null;
+          : null);
       if (!srcId) {
         set({ statusMessage: "Select a solid feature, then Fillet" });
         return;
       }
-      const fillet = createFilletFeature(srcId, radiusMm);
+      const fromSel = selectedEdges
+        .filter((e) => e.featureId === srcId && e.edgeIndex != null)
+        .map((e) => e.edgeIndex!);
+      const fillet = createFilletFeature(
+        srcId,
+        radiusMm,
+        edgeIndices ?? (fromSel.length > 0 ? fromSel : undefined),
+      );
       commit(addFeature(doc, fillet));
       set({
         activeFeatureId: fillet.id,
@@ -1517,24 +1599,70 @@ export const useCadStore = create<CadCoreState>((set, get) => {
       });
     },
 
-    addChamferOnActive: (distanceMm) => {
-      const { doc, activeFeatureId, commit } = get();
+    addChamferOnActive: (distanceMm, edgeIndices) => {
+      const { doc, activeFeatureId, selectedEdge, selectedEdges, commit } =
+        get();
       const srcId =
-        activeFeatureId &&
+        selectedEdge?.featureId ??
+        (activeFeatureId &&
         doc.features?.[activeFeatureId] &&
         isSolidFeature(doc.features[activeFeatureId]!)
           ? activeFeatureId
-          : null;
+          : null);
       if (!srcId) {
         set({ statusMessage: "Select a solid feature, then Chamfer" });
         return;
       }
-      const chamfer = createChamferFeature(srcId, distanceMm);
+      const fromSel = selectedEdges
+        .filter((e) => e.featureId === srcId && e.edgeIndex != null)
+        .map((e) => e.edgeIndex!);
+      const chamfer = createChamferFeature(
+        srcId,
+        distanceMm,
+        edgeIndices ?? (fromSel.length > 0 ? fromSel : undefined),
+      );
       commit(addFeature(doc, chamfer));
       set({
         activeFeatureId: chamfer.id,
         mode: "3d",
         statusMessage: `Feature: Chamfer ${distanceMm} mm`,
+      });
+    },
+
+    addBlendOnSelectedEdges: (kind, valueMm, edgeIndices) => {
+      if (kind === "fillet") get().addFilletOnActive(valueMm, edgeIndices);
+      else get().addChamferOnActive(valueMm, edgeIndices);
+    },
+
+    addTransformOnSelected: (opts) => {
+      const { doc, sceneSelection, activeFeatureId, commit } = get();
+      const body = sceneSelection.find((i) => i.kind === "body");
+      const srcId =
+        body?.featureId ??
+        (activeFeatureId &&
+        doc.features?.[activeFeatureId] &&
+        isSolidFeature(doc.features[activeFeatureId]!)
+          ? activeFeatureId
+          : null);
+      if (!srcId) {
+        set({ statusMessage: "Select a body, then Move / Rotate" });
+        return;
+      }
+      const src = doc.features?.[srcId];
+      if (!src || !isSolidFeature(src)) {
+        set({ statusMessage: "Transform source solid missing" });
+        return;
+      }
+      const feat = createTransformFeature(srcId, opts.translationMm, {
+        rotationDeg: opts.rotationDeg,
+        pivotMm: opts.pivotMm,
+      });
+      commit(addFeature(doc, feat));
+      set({
+        activeFeatureId: feat.id,
+        mode: "3d",
+        transformMode: "off",
+        statusMessage: `Feature: ${feat.name}`,
       });
     },
 
@@ -1991,7 +2119,8 @@ export const useCadStore = create<CadCoreState>((set, get) => {
             f.kind === "faceOffset" ||
             f.kind === "edgeMove" ||
             f.kind === "imprint" ||
-            f.kind === "surface"),
+            f.kind === "surface" ||
+            f.kind === "transform"),
       );
       if (candidates.length < 2) {
         set({ statusMessage: "Need 2 solid features for boolean" });
@@ -2237,6 +2366,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         selectedFace: primary.selectedFace,
         selectedFaceInfo: null,
         selectedEdge: null,
+        selectedEdges: [],
       });
     },
 
@@ -2399,6 +2529,8 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         selectedFace: null,
         selectedFaceInfo: null,
         selectedEdge: null,
+        selectedEdges: [],
+        transformMode: "off",
         ...(mergeDocLifecycle("replace", get) as Partial<CadCoreState>),
       });
     },
@@ -2420,6 +2552,8 @@ export const useCadStore = create<CadCoreState>((set, get) => {
         selectedFace: null,
         selectedFaceInfo: null,
         selectedEdge: null,
+        selectedEdges: [],
+        transformMode: "off",
         ...(mergeDocLifecycle("new", get) as Partial<CadCoreState>),
       });
     },

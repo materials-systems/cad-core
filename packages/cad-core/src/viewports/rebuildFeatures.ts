@@ -88,6 +88,10 @@ import {
 import { uniqueSolidName } from "../kernel/occtGeometry";
 import { planeNormal, sketchToWorld } from "../domain/sketchPlanes";
 import {
+  mat4ToOcct12,
+  transformFeatureMatrix,
+} from "./gizmos/math";
+import {
   DEFAULT_KERNEL_3D_BACKEND,
   getKernel3dBackend,
   kernel3dHashSuffix,
@@ -125,6 +129,7 @@ import {
   rustShell,
   rustSweep,
   rustThicken,
+  rustTransform,
   rustModelForShape,
   sketchFrameDto,
 } from "../kernel3d/rebuildAdapter";
@@ -265,6 +270,12 @@ function hashFeatureSolidCore(doc: CadDocument, f: CadFeature): string | null {
   }
   if (f.kind === "mirror") {
     return `mir:${f.id}:${f.sourceFeatureId}:${f.plane}:${f.suppressed ? 1 : 0}:${params}`;
+  }
+  if (f.kind === "transform") {
+    const t = f.translationMm;
+    const r = f.rotationDeg ?? { x: 0, y: 0, z: 0 };
+    const p = f.pivotMm ?? { x: 0, y: 0, z: 0 };
+    return `xf:${f.id}:${f.sourceFeatureId}:${t.x},${t.y},${t.z}:${r.x},${r.y},${r.z}:${p.x},${p.y},${p.z}:${f.suppressed ? 1 : 0}:${params}`;
   }
   if (f.kind === "shell") {
     const t = resolveMm(doc, f.thicknessMm, f.thicknessParamId);
@@ -652,7 +663,8 @@ export async function rebuildFeatureSolids(
         f.kind === "faceOffset" ||
         f.kind === "edgeMove" ||
         f.kind === "imprint" ||
-        f.kind === "surface"),
+        f.kind === "surface" ||
+        f.kind === "transform"),
   );
   const pickSourceFeatureId = opts?.pickSourceFeatureId ?? null;
   const backend = opts?.backend ?? getKernel3dBackend();
@@ -951,6 +963,14 @@ function labelFor(
     return `${f.name ?? "Pipe"} Ø${f.radiusMm * 2}${tag}`;
   if (f.kind === "mirror")
     return `${f.name ?? "Mirror"} ${f.plane}${tag}`;
+  if (f.kind === "transform") {
+    const t = f.translationMm;
+    const r = f.rotationDeg;
+    if (r && (Math.abs(r.x) + Math.abs(r.y) + Math.abs(r.z) > 1e-9)) {
+      return `${f.name ?? "Rotate"}${tag}`;
+    }
+    return `${f.name ?? "Move"} (${t.x},${t.y},${t.z})${tag}`;
+  }
   if (f.kind === "shell") {
     const dir = f.direction === "outward" ? " out" : "";
     const n = f.openFaceKeys?.length || f.faceIndices?.length || 0;
@@ -1736,6 +1756,44 @@ async function solidFromFeatureDetailed(
       radius,
     );
     if (!result) return { solid: null, error: "OCCT pipe failed" };
+    shapes.set(f.id, result.shape);
+    return withRustFallbackWarning(ctx, {
+      solid: {
+        featureId: f.id,
+        label: labelFor(f, "occt"),
+        mesh: result.mesh,
+        hash,
+        engine: "occt",
+      },
+    });
+  }
+
+  if (f.kind === "transform") {
+    const matrix = transformFeatureMatrix({
+      translationMm: f.translationMm,
+      rotationDeg: f.rotationDeg,
+      pivotMm: f.pivotMm,
+    });
+    if (rustActive(ctx)) {
+      const model = await rustSourceModel(ctx, shapes, f.sourceFeatureId);
+      if (model) {
+        const rust = await rustTransform(ctx, {
+          featureId: f.id,
+          model,
+          matrix,
+        });
+        if (rust) {
+          recordRustShape(shapes, f.id, rust);
+          return rustBuilt(f, hash, rust);
+        }
+      }
+    }
+    const src = await occtSourceShape(ctx, shapes, f.sourceFeatureId);
+    if (!src) {
+      return { solid: null, error: "Missing source solid for transform" };
+    }
+    const result = await occtTransformShape(src, mat4ToOcct12(matrix));
+    if (!result) return { solid: null, error: "OCCT transform failed" };
     shapes.set(f.id, result.shape);
     return withRustFallbackWarning(ctx, {
       solid: {

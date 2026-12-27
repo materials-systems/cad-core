@@ -18,8 +18,10 @@ import {
   Lasso,
   Lock,
   MousePointer2,
+  Move,
   Pencil,
   RotateCcw,
+  RotateCw,
   Slice,
   Spline,
   Square,
@@ -44,6 +46,7 @@ import {
 } from "./viewPresets";
 import type { SectionAxis, SectionSliceState } from "./sectionSlice";
 import type { ExplodedViewState } from "./explodedView";
+import type { TransformGizmoMode } from "./gizmos/types";
 
 type SolidMode = "extrude" | "revolve";
 type PreviewCombine = "off" | "union" | "difference" | "intersect" | "xor";
@@ -130,6 +133,8 @@ export type Viewport3DChromeProps = {
   explodedView: ExplodedViewState;
   patchExplodedView: (partial: Partial<ExplodedViewState>) => void;
   explodedBodyCount: number;
+  transformMode: TransformGizmoMode;
+  setTransformMode: (mode: TransformGizmoMode) => void;
 };
 
 function FilterIcon({ id }: { id: SelectionFilter }) {
@@ -203,6 +208,8 @@ export function Viewport3DChrome(props: Viewport3DChromeProps) {
     explodedView,
     patchExplodedView,
     explodedBodyCount,
+    transformMode,
+    setTransformMode,
   } = props;
 
   const persistPlaneMode = (next: PlaneMode) => {
@@ -319,6 +326,39 @@ export function Viewport3DChrome(props: Viewport3DChromeProps) {
             }}
           />
         ))}
+        <ChromeMenuSep />
+        <ChromeMenuItem
+          icon={<Move size={14} />}
+          label="Move"
+          active={transformMode === "translate"}
+          title="Move body (G) — RGB axis arrows"
+          keepOpen
+          onSelect={() => {
+            const next = transformMode === "translate" ? "off" : "translate";
+            setTransformMode(next);
+            setHint(
+              next === "off"
+                ? "Move off"
+                : "Move (G) — drag an axis, Shift = fine snap",
+            );
+          }}
+        />
+        <ChromeMenuItem
+          icon={<RotateCw size={14} />}
+          label="Rotate"
+          active={transformMode === "rotate"}
+          title="Rotate body (R) — RGB rings"
+          keepOpen
+          onSelect={() => {
+            const next = transformMode === "rotate" ? "off" : "rotate";
+            setTransformMode(next);
+            setHint(
+              next === "off"
+                ? "Rotate off"
+                : "Rotate (R) — drag a ring, Shift = fine snap",
+            );
+          }}
+        />
         <ChromeMenuSep />
         <ChromeMenuItem
           icon={<Square size={14} />}

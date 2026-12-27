@@ -973,6 +973,21 @@ export type SurfaceFeature = {
   suppressed?: boolean;
 };
 
+/**
+ * Rigid body / instance transform (translate and/or rotate).
+ * Rotation is Euler XYZ degrees about `pivotMm` (world), then translation.
+ */
+export type TransformFeature = {
+  id: string;
+  kind: "transform";
+  name?: string;
+  sourceFeatureId: string;
+  translationMm: { x: number; y: number; z: number };
+  rotationDeg?: { x: number; y: number; z: number };
+  pivotMm?: { x: number; y: number; z: number };
+  suppressed?: boolean;
+};
+
 export type CadFeature =
   | SketchFeature
   | ExtrudeFeature
@@ -992,7 +1007,8 @@ export type CadFeature =
   | FaceOffsetFeature
   | EdgeMoveFeature
   | ImprintFeature
-  | SurfaceFeature;
+  | SurfaceFeature
+  | TransformFeature;
 
 /**
  * Optional shaded colors. Not hashed: appearance is not geometry.
