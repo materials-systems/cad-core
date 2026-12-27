@@ -126,7 +126,7 @@ fn point_in_face_domain(model: &Model, face: FaceId, p: Point3) -> Result<bool, 
         SurfaceRec::Plane { .. } => {
             let frame = rec.frame();
             let uv = frame.to_plane(p);
-            let f = model.face(face).unwrap();
+            let f = model.require_face(face)?;
             let mut outer = Vec::new();
             let mut holes = Vec::new();
             for lid in &f.loops {

@@ -10,7 +10,7 @@ use crate::ops::boolean::{assemble_pieces_snap, FacePiece};
 use crate::ops::builder::ensure_positive_volume;
 use crate::ops::pieces::model_to_pieces;
 use crate::topo::{
-    clamp_model_tolerances, clamp_tolerance, raise_tolerance, Body, BodyKind, BodyId, Model, Solid,
+    clamp_model_tolerances, clamp_tolerance, raise_tolerance, Body, BodyId, BodyKind, Model, Solid,
 };
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -290,8 +290,12 @@ fn record_vertex_merges(model: &Model, sew: f64, report: &mut HealReport) {
         if r == i {
             continue;
         }
-        let pa = model.vertex_point(crate::topo::VertexId(r as u32)).unwrap();
-        let pb = model.vertex_point(crate::topo::VertexId(i as u32)).unwrap();
+        let Some(pa) = model.vertex_point(crate::topo::VertexId(r as u32)) else {
+            continue;
+        };
+        let Some(pb) = model.vertex_point(crate::topo::VertexId(i as u32)) else {
+            continue;
+        };
         report.vertices_merged.push(VertexMerge {
             kept: model.vertices[r].stable_id.0.clone(),
             absorbed: model.vertices[i].stable_id.0.clone(),
@@ -364,9 +368,7 @@ fn record_degenerate_edges(model: &Model, min_len: f64, report: &mut HealReport)
             {
                 continue;
             }
-            report
-                .degenerate_edges_removed
-                .push(e.stable_id.0.clone());
+            report.degenerate_edges_removed.push(e.stable_id.0.clone());
             continue;
         }
         let Some(a) = model.vertex_point(e.start) else {
@@ -376,9 +378,7 @@ fn record_degenerate_edges(model: &Model, min_len: f64, report: &mut HealReport)
             continue;
         };
         if a.distance(b) < min_len {
-            report
-                .degenerate_edges_removed
-                .push(e.stable_id.0.clone());
+            report.degenerate_edges_removed.push(e.stable_id.0.clone());
         }
     }
     report.degenerate_edges_removed.sort();
@@ -481,11 +481,7 @@ fn fix_orientation(model: &mut Model) -> Result<Vec<String>, KernelError> {
     if vol >= 0.0 {
         return Ok(Vec::new());
     }
-    let ids: Vec<String> = model
-        .faces
-        .iter()
-        .map(|f| f.stable_id.0.clone())
-        .collect();
+    let ids: Vec<String> = model.faces.iter().map(|f| f.stable_id.0.clone()).collect();
     ensure_positive_volume(model)?;
     Ok(ids)
 }
@@ -515,7 +511,11 @@ fn promote_if_closed(model: &mut Model) -> Result<(), KernelError> {
                 kind: BodyKind::Solid,
                 solids: vec![soid],
                 sheets: Vec::new(),
-                name: model.bodies.first().map(|b| b.name.clone()).unwrap_or_default(),
+                name: model
+                    .bodies
+                    .first()
+                    .map(|b| b.name.clone())
+                    .unwrap_or_default(),
             }];
         }
     }

@@ -22,6 +22,9 @@ console_error_panic_hook = { version = "0.1", optional = true }
 [features]
 default = ["console_error_panic_hook"]
 
+[lints]
+workspace = true
+
 [profile.release]
 opt-level = "s"
 lto = true

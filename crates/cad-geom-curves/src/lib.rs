@@ -5,6 +5,16 @@
 //! chord-tolerance tessellation. This crate does not own topology, solids, or
 //! polygon booleans.
 
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::print_stdout,
+        clippy::print_stderr
+    )
+)]
+
 pub mod curve2;
 pub mod curve3;
 pub mod error;
@@ -18,12 +28,12 @@ pub mod vec3;
 
 pub use curve2::{Arc2, Circle2, Curve2, Domain, Ellipse2, Line2};
 pub use curve3::{place_on_plane, Arc3, Circle3, Curve3, Ellipse3, Line3};
+pub use error::CurveError;
+pub use frame::Frame;
 pub use nurbs::{
     coons_patch, curve_continuity, make_compatible, surface_continuity, Continuity, NurbsCurve2,
     NurbsCurve3, NurbsSurface, SurfaceBoundary, SurfaceDers,
 };
-pub use error::CurveError;
-pub use frame::Frame;
 pub use profile::{
     CircleLoop, CurveProfile, ProfileLoop, ProfileSegment, TessEdge, TessellatedProfile,
 };

@@ -90,11 +90,15 @@ pub fn draft_face(
         .with_entities(vec![face_id.into()]));
     }
     if is_cyl || is_cone || (is_ruled && !is_planar) {
+        let rec = rec.ok_or_else(|| {
+            KernelError::invalid_input(format!("missing surface for face {face_id}"))
+                .with_entities(vec![face_id.into()])
+        })?;
         return draft_revolved_or_ruled(
             model,
             fid,
             face_id,
-            rec.unwrap(),
+            rec,
             neutral_origin,
             pull,
             angle_deg,
@@ -121,7 +125,7 @@ pub fn draft_face(
     let verts = face_vertex_indices(model, fid)?;
     let mut out = model.clone();
     for vi in verts {
-        let p = out.vertex_point(vi).unwrap();
+        let p = out.require_vertex(vi)?;
         let h = (p - neutral_origin).dot(pull_u);
         let q = p + move_dir * (h * angle.tan());
         out.vertices[vi.0 as usize].point = [q.x, q.y, q.z];
@@ -199,7 +203,7 @@ fn draft_revolved_or_ruled(
     let mut out = model.clone();
     let verts = face_vertex_indices(model, fid)?;
     for vi in &verts {
-        let p = out.vertex_point(*vi).unwrap();
+        let p = out.require_vertex(*vi)?;
         let h = (p - neutral_origin).dot(pull_u);
         let radial = (p - frame.origin) - axis * (p - frame.origin).dot(axis);
         let rdir = radial.normalized().unwrap_or(frame.x_dir);
@@ -568,8 +572,8 @@ pub fn offset_edge(
             .with_entities(vec![edge_id.into()])
     })?;
     let e = &model.edges[eid.0 as usize];
-    let a = model.vertex_point(e.start).unwrap();
-    let b = model.vertex_point(e.end).unwrap();
+    let a = model.require_vertex(e.start)?;
+    let b = model.require_vertex(e.end)?;
     // Use the first planar incident face as the offset plane.
     let mut planar = None;
     for f in crate::ops::pieces::edge_faces(model, eid) {

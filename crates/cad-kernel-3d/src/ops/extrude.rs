@@ -337,8 +337,8 @@ pub fn build_prism(
         for i in 0..n {
             let i1 = (i + 1) % n;
             let eid = &ring.loop_data.edge_ids[i];
-            let pa = b.model_mut().vertex_point(ring.bottom[i]).unwrap();
-            let pb = b.model_mut().vertex_point(ring.bottom[i1]).unwrap();
+            let pa = b.model_mut().require_vertex(ring.bottom[i])?;
+            let pb = b.model_mut().require_vertex(ring.bottom[i1])?;
             let edge = pb - pa;
             // Outer CCW and hole CW both have solid to the left when walking
             // the profile, so outward is to the right: edge × +z.

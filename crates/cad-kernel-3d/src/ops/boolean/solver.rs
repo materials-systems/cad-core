@@ -196,7 +196,7 @@ fn loops_as_closed_cut(
         return Ok(None);
     };
     let frame = rec.frame();
-    let f = src.face(src_face).unwrap();
+    let f = src.require_face(src_face)?;
     let mut outer3 = Vec::new();
     for lid in &f.loops {
         let loop_ = &src.loops[lid.0 as usize];
@@ -450,7 +450,9 @@ fn on_curve(c: &CurveRec, p: Point3) -> bool {
             proj.distance(p) <= MODEL_TOL_MM * 50.0
         }
         CurveRec::Circle { radius, .. } | CurveRec::Arc { radius, .. } => {
-            let f = c.frame().unwrap();
+            let Some(f) = c.frame() else {
+                return false;
+            };
             let q = p - f.origin;
             let ax = q.dot(f.z_dir).abs();
             let r = (q - f.z_dir * q.dot(f.z_dir)).length();
@@ -459,7 +461,9 @@ fn on_curve(c: &CurveRec, p: Point3) -> bool {
         CurveRec::Ellipse {
             x_radius, y_radius, ..
         } => {
-            let f = c.frame().unwrap();
+            let Some(f) = c.frame() else {
+                return false;
+            };
             let q = p - f.origin;
             if q.dot(f.z_dir).abs() > MODEL_TOL_MM * 50.0 {
                 return false;

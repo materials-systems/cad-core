@@ -189,7 +189,9 @@ fn skin_rings(
         }
     }
     let first = &sections[0];
-    let last = sections.last().unwrap();
+    let last = sections
+        .last()
+        .ok_or_else(|| KernelError::invalid_input("loft/sweep needs ≥2 sections"))?;
     let feat = feature_id;
     let mut b = ModelBuilder::new();
 
@@ -284,7 +286,9 @@ fn skin_rings(
                     feat_profile_edge(feat, &format!("h{hi}/e{j}"), false),
                 )?;
                 hbot.push(e);
-                let last_h = holes.last().unwrap();
+                let last_h = holes.last().ok_or_else(|| {
+                    KernelError::invalid_input("loft hole sections are empty")
+                })?;
                 let (tc, t0, t1) = edge_curve_of(last_h[j], last_h[j1])?;
                 let (e, _) = b.add_edge_curve(
                     ht[j],

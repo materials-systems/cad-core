@@ -190,6 +190,28 @@ fn frame_from_arrays(origin: [f64; 3], x_dir: [f64; 3], y_dir: [f64; 3], z_dir: 
     }
 }
 
+/// Unit-square bilinear patch. Used when a stored NURBS record cannot be
+/// reconstructed; the 2×2 degree-1 grid is always valid.
+fn fallback_bilinear_nurbs() -> NurbsSurface {
+    NurbsSurface::bilinear(
+        Point3::ORIGIN,
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(0.0, 1.0, 0.0),
+        Point3::new(1.0, 1.0, 0.0),
+    )
+    .unwrap_or_else(|_| NurbsSurface {
+        degree_u: 1,
+        degree_v: 1,
+        knots_u: vec![0.0, 0.0, 1.0, 1.0],
+        knots_v: vec![0.0, 0.0, 1.0, 1.0],
+        control_points: vec![
+            vec![Point3::ORIGIN, Point3::new(1.0, 0.0, 0.0)],
+            vec![Point3::new(0.0, 1.0, 0.0), Point3::new(1.0, 1.0, 0.0)],
+        ],
+        weights: vec![vec![1.0, 1.0], vec![1.0, 1.0]],
+    })
+}
+
 /// Serializable surface stored in the model arena.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -432,16 +454,9 @@ impl SurfaceRec {
                 major_radius: *major_radius,
                 minor_radius: *minor_radius,
             },
-            SurfaceRec::Nurbs { .. } => Surface::Nurbs(
-                self.as_nurbs()
-                    .unwrap_or_else(|| NurbsSurface::bilinear(
-                        Point3::ORIGIN,
-                        Point3::new(1.0, 0.0, 0.0),
-                        Point3::new(0.0, 1.0, 0.0),
-                        Point3::new(1.0, 1.0, 0.0),
-                    )
-                    .expect("fallback bilinear")),
-            ),
+            SurfaceRec::Nurbs { .. } => {
+                Surface::Nurbs(self.as_nurbs().unwrap_or_else(fallback_bilinear_nurbs))
+            }
         }
     }
 
@@ -657,6 +672,12 @@ impl CurveRec {
         }
     }
 
+    /// Frame for circular/arc/ellipse records. Falls back to world XY if a
+    /// non-analytic curve is evaluated through this path.
+    fn analytic_frame(&self) -> Frame {
+        self.frame().unwrap_or_else(Frame::world_xy)
+    }
+
     pub fn is_closed(&self) -> bool {
         match self {
             CurveRec::Circle { .. } | CurveRec::Ellipse { .. } => true,
@@ -674,11 +695,11 @@ impl CurveRec {
                 o + d * t
             }
             CurveRec::Circle { radius, .. } => {
-                let f = self.frame().unwrap();
+                let f = self.analytic_frame();
                 f.origin + f.x_dir * (radius * t.cos()) + f.y_dir * (radius * t.sin())
             }
             CurveRec::Arc { radius, .. } => {
-                let f = self.frame().unwrap();
+                let f = self.analytic_frame();
                 f.origin + f.x_dir * (radius * t.cos()) + f.y_dir * (radius * t.sin())
             }
             CurveRec::Ellipse {
@@ -686,7 +707,7 @@ impl CurveRec {
                 y_radius,
                 ..
             } => {
-                let f = self.frame().unwrap();
+                let f = self.analytic_frame();
                 f.origin + f.x_dir * (x_radius * t.cos()) + f.y_dir * (y_radius * t.sin())
             }
             CurveRec::Nurbs { .. } => self
@@ -715,7 +736,7 @@ impl CurveRec {
                 )
             }
             CurveRec::Circle { radius, .. } | CurveRec::Arc { radius, .. } => {
-                let f = self.frame().unwrap();
+                let f = self.analytic_frame();
                 let r = *radius;
                 // Conservative AABB of the supporting circle, then (for arcs)
                 // still correct as a bound.
@@ -738,7 +759,7 @@ impl CurveRec {
                 y_radius,
                 ..
             } => {
-                let f = self.frame().unwrap();
+                let f = self.analytic_frame();
                 let amp = |a: f64, b: f64| (x_radius.abs() * a.abs() + y_radius.abs() * b.abs());
                 let min = Point3::new(
                     f.origin.x - amp(f.x_dir.x, f.y_dir.x),

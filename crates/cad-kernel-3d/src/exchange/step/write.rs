@@ -579,7 +579,9 @@ fn knot_mults(knots: &[f64]) -> (Vec<i32>, Vec<f64>) {
             .last()
             .is_some_and(|u: &f64| (k - *u).abs() <= 1e-15)
         {
-            *mults.last_mut().unwrap() += 1;
+            if let Some(m) = mults.last_mut() {
+                *m += 1;
+            }
         } else {
             unique.push(k);
             mults.push(1);

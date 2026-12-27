@@ -1,0 +1,12 @@
+# Determinism: HashMap/HashSet iteration order is randomized per process.
+# Kernel geometry, topology, tessellation, and STEP I/O must use BTreeMap /
+# BTreeSet (or an explicit sort) so output is identical across runs/platforms.
+disallowed-types = [
+    "std::collections::HashMap",
+    "std::collections::HashSet",
+]
+
+# Integration and unit tests may keep unwrap/expect/println.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-print-in-tests = true

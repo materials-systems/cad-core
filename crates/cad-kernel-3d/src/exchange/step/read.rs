@@ -220,7 +220,9 @@ impl<'a> Ctx<'a> {
     fn import_solid(&mut self, id: i64) -> Result<crate::topo::SolidId, KernelError> {
         let e = self.ent(id)?;
         if e.has_type("BREP_WITH_VOIDS") {
-            let p = e.part("BREP_WITH_VOIDS").unwrap();
+            let p = e.part("BREP_WITH_VOIDS").ok_or_else(|| {
+                KernelError::invalid_input("STEP import: BREP_WITH_VOIDS part missing")
+            })?;
             let outer = arg_ref(&p.args, 1)?;
             let outer_sh = self.import_shell(outer, true)?;
             let mut voids = Vec::new();
