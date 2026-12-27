@@ -1,6 +1,59 @@
 # HANDOFF
 
-## Direct Rust 3D tessellation and native picking (this PR)
+## Phase 7b: advanced blends, freeform offsets, wrap/unwrap (this PR)
+
+### Goal
+
+Build 3D kernel Phase 7b in `crates/cad-kernel-3d` and expose it through
+the WASM/TS boundary (`API_VERSION = 8`): variable-radius fillets,
+3-edge corner blends, NURBS sheet offset/thicken, cylindrical/conical
+draft, wrap-to-surface and unwrap/develop. Keep OCCT as the default 3D
+backend. Leave the 2D kernel untouched. Review-only; do not merge.
+
+### Done so far
+
+- **Variable-radius fillet** — `variable_radius_fillet(body, edge_id,
+  r_start, r_end)` lofts circular sections into a NURBS blend (cylinder
+  when the radii match).
+- **3-edge corner blends** — three straight edges at a box/prism vertex
+  become three trimmed cylinders plus a spherical patch. Two-edge
+  corners and degenerate/oversized radii still return structured
+  `Unsupported` with entity IDs.
+- **Freeform offset / thicken** — `offset_surface` / `thicken_nurbs` on
+  NURBS (or planar) sheets. Folded offsets return `SelfIntersecting`.
+- **Draft** — `draft_face` now accepts cylindrical, conical, and ruled
+  faces (pull ∥ axis); a cylinder drafts to a cone.
+- **Wrap / unwrap** — `wrap_curve_to_surface` maps a 2D curve onto a
+  cylinder/cone/NURBS; `unwrap_face` develops planar/cylindrical/conical
+  /developable ruled faces with area preservation and `Unsupported` on
+  doubly-curved faces.
+- **WASM / TS** — `API_VERSION = 8`, new ops on `kernel3d_eval`.
+- **Tests** — `crates/cad-kernel-3d/tests/phase7b.rs` plus WASM
+  unwrap / variable-fillet evals.
+
+### Files that matter
+
+- `crates/cad-kernel-3d/src/ops/{blend,offset_surf,wrap,finish,heal,mass,mod}.rs`
+- `crates/cad-kernel-3d/src/{api,wasm,lib,provenance}.rs`
+- `crates/cad-kernel-3d/tests/{phase7b,api}.rs`
+- `packages/cad-core/src/kernel3d/{backend,rust3dClient,kernel3d.test,kernel3d.editor.test}.ts`
+- `crates/cad-kernel-3d/DECISIONS.md`, `HANDOFF.md`
+
+### Next 2 steps
+
+1. Live-test a 3-edge box corner and a variable-radius edge on **Rust
+   3D**; confirm OCCT remains the default backend.
+2. Extend wrap/unwrap to more general developable NURBS (cone frustum
+   net, closed cylinder seam) and tighten spherical-patch volume.
+
+### Open questions
+
+- Should a 2-edge shared vertex eventually get a rolling-ball blend, or
+  stay `Unsupported` until a dedicated vertex-blend op exists?
+- Offset fold detection uses sampled cell normals; is a focal-surface
+  radius-of-curvature test needed for production CAD?
+
+## Direct Rust 3D tessellation and native picking
 
 ### Goal
 

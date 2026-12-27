@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use cad_geom_curves::{Point2, Point3, Vec3};
 
 use crate::api::KernelError;
-use crate::geom::SurfaceRec;
-use crate::math::points_equal;
+use crate::geom::{CurveRec, SurfaceRec};
+use crate::math::{parallel, points_equal, MODEL_TOL_MM};
 use crate::ops::boolean::{EdgeSpec, FacePiece};
 use crate::ops::builder::{plane_frame_from_poly, ModelBuilder};
 use crate::ops::edit::{EditResult, IdMap};
@@ -75,13 +75,31 @@ pub fn draft_face(
         KernelError::invalid_input(format!("unknown face {face_id}"))
             .with_entities(vec![face_id.into()])
     })?;
-    if !model
-        .surface_rec(fid)
-        .map(|s| s.is_planar())
-        .unwrap_or(false)
-    {
-        return Err(KernelError::unsupported("draft requires a planar face")
-            .with_entities(vec![face_id.into()]));
+    let rec = model.surface_rec(fid).cloned();
+    let is_planar = rec.as_ref().map(|s| s.is_planar()).unwrap_or(false);
+    let is_cyl = matches!(rec, Some(SurfaceRec::Cylinder { .. }));
+    let is_cone = matches!(rec, Some(SurfaceRec::Cone { .. }));
+    let is_ruled = rec
+        .as_ref()
+        .and_then(|s| s.as_nurbs())
+        .is_some_and(|n| n.degree_u == 1 || n.degree_v == 1);
+    if !is_planar && !is_cyl && !is_cone && !is_ruled {
+        return Err(KernelError::unsupported(
+            "draft requires a planar, cylindrical, conical, or ruled face",
+        )
+        .with_entities(vec![face_id.into()]));
+    }
+    if is_cyl || is_cone || (is_ruled && !is_planar) {
+        return draft_revolved_or_ruled(
+            model,
+            fid,
+            face_id,
+            rec.unwrap(),
+            neutral_origin,
+            pull,
+            angle_deg,
+            feature_id,
+        );
     }
     let n = face_outward(model, fid)?;
     let pull_u = pull
@@ -149,7 +167,145 @@ pub fn draft_face(
             chk.errors
         )));
     }
-    Ok(EditResult { model: out, id_map: map })
+    Ok(EditResult {
+        model: out,
+        id_map: map,
+    })
+}
+
+fn draft_revolved_or_ruled(
+    model: &Model,
+    fid: FaceId,
+    face_id: &str,
+    rec: SurfaceRec,
+    neutral_origin: Point3,
+    pull: Vec3,
+    angle_deg: f64,
+    feature_id: &str,
+) -> Result<EditResult, KernelError> {
+    let pull_u = pull
+        .normalized()
+        .map_err(|_| KernelError::invalid_input("pull direction is zero"))?;
+    let angle = angle_deg.to_radians();
+    let tan_a = angle.tan();
+    let frame = rec.frame();
+    let axis = frame.z_dir;
+    if !parallel(pull_u, axis) {
+        return Err(KernelError::unsupported(
+            "draft of a cylindrical/conical/ruled face requires pull parallel to the axis/rulings",
+        )
+        .with_entities(vec![face_id.into()]));
+    }
+    let mut out = model.clone();
+    let verts = face_vertex_indices(model, fid)?;
+    for vi in &verts {
+        let p = out.vertex_point(*vi).unwrap();
+        let h = (p - neutral_origin).dot(pull_u);
+        let radial = (p - frame.origin) - axis * (p - frame.origin).dot(axis);
+        let rdir = radial.normalized().unwrap_or(frame.x_dir);
+        // Positive angle drafts inward (against the outward radial).
+        let q = p + rdir * (-h * tan_a);
+        out.vertices[vi.0 as usize].point = [q.x, q.y, q.z];
+    }
+    // Refresh analytic surface: cylinder → cone, cone → cone with added taper.
+    if let Some(sid) = out.faces[fid.0 as usize].surface {
+        match rec {
+            SurfaceRec::Cylinder { radius, .. } => {
+                out.surfaces[sid.0 as usize] = SurfaceRec::cone(frame, radius, -angle);
+            }
+            SurfaceRec::Cone {
+                radius, semi_angle, ..
+            } => {
+                out.surfaces[sid.0 as usize] = SurfaceRec::cone(frame, radius, semi_angle - angle);
+            }
+            SurfaceRec::Nurbs { .. } => {
+                if let Some(s) = rec.as_nurbs() {
+                    let mut net = s.control_points.clone();
+                    for row in net.iter_mut() {
+                        for p in row.iter_mut() {
+                            let h = (*p - neutral_origin).dot(pull_u);
+                            let radial = (*p - frame.origin) - axis * (*p - frame.origin).dot(axis);
+                            if let Ok(rdir) = radial.normalized() {
+                                *p = *p + rdir * (-h * tan_a);
+                            }
+                        }
+                    }
+                    if let Ok(ns) = cad_geom_curves::NurbsSurface::new(
+                        s.degree_u,
+                        s.degree_v,
+                        s.knots_u,
+                        s.knots_v,
+                        net,
+                        Some(s.weights),
+                    ) {
+                        out.surfaces[sid.0 as usize] = SurfaceRec::nurbs(ns);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    // Update circular edge radii from the moved vertices.
+    for e in out.edges.iter_mut() {
+        let Some(cid) = e.curve else { continue };
+        let Some(curve) = out.curves.get_mut(cid.0 as usize) else {
+            continue;
+        };
+        let pa = Point3::new(
+            out.vertices[e.start.0 as usize].point[0],
+            out.vertices[e.start.0 as usize].point[1],
+            out.vertices[e.start.0 as usize].point[2],
+        );
+        let radial = (pa - frame.origin) - axis * (pa - frame.origin).dot(axis);
+        let new_r = radial.length();
+        if new_r <= MODEL_TOL_MM {
+            continue;
+        }
+        match curve {
+            CurveRec::Circle { radius, origin, .. } => {
+                *radius = new_r;
+                let z = (pa - frame.origin).dot(axis);
+                let o = frame.origin + axis * z;
+                *origin = [o.x, o.y, o.z];
+            }
+            CurveRec::Arc { radius, origin, .. } => {
+                *radius = new_r;
+                let z = (pa - frame.origin).dot(axis);
+                let o = frame.origin + axis * z;
+                *origin = [o.x, o.y, o.z];
+            }
+            _ => {}
+        }
+    }
+    out.faces[fid.0 as usize].provenance = Provenance::DirectEdit {
+        edit_id: feature_id.into(),
+        sources: vec![face_id.into()],
+        role: DirectEditRole::Draft {
+            source_face: face_id.into(),
+        },
+    };
+    out.faces[fid.0 as usize].stable_id = out.faces[fid.0 as usize].provenance.face_id();
+    let mut map = crate::ops::edit::identity_id_map(model);
+    if let Some(pair) = map.faces.iter_mut().find(|(o, _)| o == face_id) {
+        pair.1 = out.faces[fid.0 as usize].stable_id.0.clone();
+    } else {
+        map.faces.push((
+            face_id.to_string(),
+            out.faces[fid.0 as usize].stable_id.0.clone(),
+        ));
+    }
+    let chk = crate::validate::validate(&out);
+    if !chk.ok {
+        return Err(KernelError::unsupported(format!(
+            "draft produced an invalid body: {:?}",
+            chk.errors
+        ))
+        .with_entities(vec![face_id.into()]));
+    }
+    Ok(EditResult {
+        model: out,
+        id_map: map,
+    })
 }
 
 fn face_vertex_indices(
@@ -180,7 +336,11 @@ fn face_vertex_indices(
     Ok(out)
 }
 
-pub fn delete_face(model: &Model, face_id: &str, _feature_id: &str) -> Result<EditResult, KernelError> {
+pub fn delete_face(
+    model: &Model,
+    face_id: &str,
+    _feature_id: &str,
+) -> Result<EditResult, KernelError> {
     let fid = model.find_face(face_id).ok_or_else(|| {
         KernelError::invalid_input(format!("unknown face {face_id}"))
             .with_entities(vec![face_id.into()])
@@ -188,13 +348,18 @@ pub fn delete_face(model: &Model, face_id: &str, _feature_id: &str) -> Result<Ed
     let mut pieces = model_to_pieces(model)?;
     pieces.retain(|p| p.source_id != face_id);
     if pieces.is_empty() {
-        return Err(KernelError::invalid_input("delete_face would remove every face"));
+        return Err(KernelError::invalid_input(
+            "delete_face would remove every face",
+        ));
     }
     let out = rebuild_sheet(&pieces)?;
     let mut map = build_id_map(model, &out);
     map.faces.retain(|(o, _)| o != face_id);
     let _ = fid;
-    Ok(EditResult { model: out, id_map: map })
+    Ok(EditResult {
+        model: out,
+        id_map: map,
+    })
 }
 
 pub fn remove_redundant_edges(model: &Model, feature_id: &str) -> Result<EditResult, KernelError> {
@@ -503,12 +668,19 @@ pub fn delete_face_from_input(input: &DeleteFaceInput) -> Result<EditResult, Ker
     delete_face(&input.model, &input.face_id, &input.feature_id)
 }
 
-pub fn remove_redundant_from_input(input: &RemoveRedundantInput) -> Result<EditResult, KernelError> {
+pub fn remove_redundant_from_input(
+    input: &RemoveRedundantInput,
+) -> Result<EditResult, KernelError> {
     remove_redundant_edges(&input.model, &input.feature_id)
 }
 
 pub fn offset_edge_from_input(input: &OffsetEdgeInput) -> Result<EditResult, KernelError> {
-    offset_edge(&input.model, &input.edge_id, input.distance, &input.feature_id)
+    offset_edge(
+        &input.model,
+        &input.edge_id,
+        input.distance,
+        &input.feature_id,
+    )
 }
 
 pub fn offset_face_loop_from_input(input: &OffsetFaceLoopInput) -> Result<EditResult, KernelError> {
@@ -519,4 +691,3 @@ pub fn offset_face_loop_from_input(input: &OffsetFaceLoopInput) -> Result<EditRe
         &input.feature_id,
     )
 }
-

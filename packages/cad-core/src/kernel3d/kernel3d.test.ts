@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Phase 7 3D kernel WASM: version, capabilities, eval(extrude), booleans,
+ * Phase 7b 3D kernel WASM: version, capabilities, eval(extrude), booleans,
  * imprint, split-body, cut, STEP, fillet / chamfer / shell / thicken
  * / draft / delete-face / redundant-edge cleanup, plus NURBS loft / sweep / pipe.
  * The editor uses OCCT as the default 3D backend; `"rust-3d"` is an
@@ -84,14 +84,14 @@ function checkModel(model: unknown) {
   return asRecord(kernel3d_eval({ op: "geometry_check", args: { model } }));
 }
 
-describe("cad-kernel-3d WASM (Phase 7)", () => {
-  it("reports api version 7", () => {
+describe("cad-kernel-3d WASM (Phase 7b)", () => {
+  it("reports api version 8", () => {
     const v = asRecord(kernel3d_version());
-    expect(v.api).toBe(7);
+    expect(v.api).toBe(8);
     expect(v.crate).toBe("0.1.0");
   });
 
-  it("lists Phase 7 heal and assembly ops", () => {
+  it("lists Phase 7b blend, offset, and wrap ops", () => {
     const caps = kernel3d_capabilities() as string[];
     for (const op of [
       "extrude",
@@ -142,6 +142,11 @@ describe("cad-kernel-3d WASM (Phase 7)", () => {
       "add_instance",
       "flatten_assembly",
       "tessellate_assembly",
+      "variable_radius_fillet",
+      "offset_surface",
+      "thicken_nurbs",
+      "wrap_curve_to_surface",
+      "unwrap_face",
     ]) {
       expect(caps).toContain(op);
     }
@@ -686,5 +691,42 @@ describe("cad-kernel-3d WASM (Phase 7)", () => {
       caught = asRecord(err);
     }
     expect(caught?.code).toBe("invalid_input");
+  });
+
+  it("unwraps a planar cap with area preservation", () => {
+    const box = extrudeBox();
+    const faces = listOf(asRecord(box.model).faces);
+    const top = firstIdContaining(faces, "cap/top");
+    const resp = asRecord(
+      kernel3d_eval({
+        op: "unwrap_face",
+        args: { model: box.model, face_id: top, feature_id: "unwrap-1" },
+      }),
+    );
+    expect(Number(resp.source_area)).toBeCloseTo(2400, 3);
+    expect(Number(resp.unwrapped_area)).toBeCloseTo(2400, 3);
+    expect(resp.profile).toBeTruthy();
+  });
+
+  it("variable-radius fillets a straight edge", () => {
+    const box = extrudeBox();
+    const edges = listOf(asRecord(box.model).edges);
+    const lateral = firstIdContaining(edges, "lateral");
+    const resp = asRecord(
+      kernel3d_eval({
+        op: "variable_radius_fillet",
+        args: {
+          model: box.model,
+          edge_id: lateral,
+          r_start: 3,
+          r_end: 6,
+          feature_id: "vrf-1",
+        },
+      }),
+    );
+    const model = resp.model ?? asRecord(resp).model;
+    const check = checkModel(model);
+    expect(check.watertight).toBe(true);
+    expect(Number(check.volume)).toBeLessThan(48_000);
   });
 });

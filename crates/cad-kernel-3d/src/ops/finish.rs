@@ -57,25 +57,27 @@ pub struct ThickenInput {
     pub feature_id: String,
 }
 
-struct Blend {
-    edge_id: String,
-    vs: Point3,
-    ve: Point3,
-    face_a: String,
-    face_b: String,
-    face_s: String,
-    face_e: String,
-    a_s: Point3,
-    a_e: Point3,
-    b_s: Point3,
-    b_e: Point3,
-    cyl: Option<CylBlend>,
+#[derive(Clone)]
+pub(crate) struct Blend {
+    pub edge_id: String,
+    pub vs: Point3,
+    pub ve: Point3,
+    pub face_a: String,
+    pub face_b: String,
+    pub face_s: String,
+    pub face_e: String,
+    pub a_s: Point3,
+    pub a_e: Point3,
+    pub b_s: Point3,
+    pub b_e: Point3,
+    pub cyl: Option<CylBlend>,
 }
 
-struct CylBlend {
-    surface: SurfaceRec,
-    arc_s: (Point3, Point3, CurveRec, f64, f64),
-    arc_e: (Point3, Point3, CurveRec, f64, f64),
+#[derive(Clone)]
+pub(crate) struct CylBlend {
+    pub surface: SurfaceRec,
+    pub arc_s: (Point3, Point3, CurveRec, f64, f64),
+    pub arc_e: (Point3, Point3, CurveRec, f64, f64),
 }
 
 pub fn chamfer(
@@ -110,7 +112,15 @@ pub fn fillet(
             "fillet radius must be positive and finite",
         ));
     }
-    blend_edges(model, edge_ids, radius, radius, Some(radius), feature_id, true)
+    blend_edges(
+        model,
+        edge_ids,
+        radius,
+        radius,
+        Some(radius),
+        feature_id,
+        true,
+    )
 }
 
 fn blend_edges(
@@ -119,6 +129,19 @@ fn blend_edges(
     d1: f64,
     d2: f64,
     radius: Option<f64>,
+    feature_id: &str,
+    is_fillet: bool,
+) -> Result<EditResult, KernelError> {
+    blend_edges_radii(model, edge_ids, d1, d2, radius, None, feature_id, is_fillet)
+}
+
+fn blend_edges_radii(
+    model: &Model,
+    edge_ids: &[String],
+    d1: f64,
+    d2: f64,
+    radius: Option<f64>,
+    r_end: Option<f64>,
     feature_id: &str,
     is_fillet: bool,
 ) -> Result<EditResult, KernelError> {
@@ -132,10 +155,24 @@ fn blend_edges(
         })?;
         eids.push((id.clone(), eid));
     }
+    if is_fillet {
+        if let Some(triple) = crate::ops::blend::detect_triple_corner(model, &eids)? {
+            let r = radius.unwrap_or(d1);
+            if r_end.map(|e| (e - r).abs() > MODEL_TOL_MM).unwrap_or(false) {
+                return Err(KernelError::unsupported(
+                    "variable-radius 3-edge corner blends are not implemented",
+                )
+                .with_entities(eids.iter().map(|(id, _)| id.clone()).collect()));
+            }
+            return crate::ops::blend::fillet_three_edge_corner(model, &triple, r, feature_id);
+        }
+    }
     reject_corner_blends(model, &eids)?;
     let mut blends = Vec::new();
     for (id, eid) in &eids {
-        blends.push(prepare_blend(model, *eid, id, d1, d2, radius, is_fillet)?);
+        blends.push(prepare_blend(
+            model, *eid, id, d1, d2, radius, r_end, is_fillet,
+        )?);
     }
     let mut pieces = model_to_pieces(model)?;
     let mut extra = Vec::new();
@@ -158,7 +195,10 @@ fn blend_edges(
             map.edges.push((b.edge_id.clone(), f.stable_id.0.clone()));
         }
     }
-    Ok(EditResult { model: out, id_map: map })
+    Ok(EditResult {
+        model: out,
+        id_map: map,
+    })
 }
 
 fn reject_corner_blends(model: &Model, eids: &[(String, EdgeId)]) -> Result<(), KernelError> {
@@ -186,13 +226,14 @@ fn reject_corner_blends(model: &Model, eids: &[(String, EdgeId)]) -> Result<(), 
     Ok(())
 }
 
-fn prepare_blend(
+pub(crate) fn prepare_blend(
     model: &Model,
     eid: EdgeId,
     edge_id: &str,
     d1: f64,
     d2: f64,
     radius: Option<f64>,
+    r_end: Option<f64>,
     is_fillet: bool,
 ) -> Result<Blend, KernelError> {
     if !is_straight_edge(model, eid) {
@@ -203,10 +244,10 @@ fn prepare_blend(
     }
     let faces = edge_faces(model, eid);
     if faces.len() != 2 {
-        return Err(KernelError::unsupported(
-            "edge must be shared by exactly two faces",
-        )
-        .with_entities(vec![edge_id.into()]));
+        return Err(
+            KernelError::unsupported("edge must be shared by exactly two faces")
+                .with_entities(vec![edge_id.into()]),
+        );
     }
     let fa = faces[0];
     let fb = faces[1];
@@ -236,18 +277,30 @@ fn prepare_blend(
     let n_b = tangent_normal(model, fb, vs.midpoint(ve))?;
     let perp_a = inset_dir(n_a, t, model, fa, vs)?;
     let perp_b = inset_dir(n_b, t, model, fb, vs)?;
-    let a_s = vs + perp_a * d1;
-    let a_e = ve + perp_a * d1;
-    let b_s = vs + perp_b * d2;
-    let b_e = ve + perp_b * d2;
+    let (d1s, d1e, d2s, d2e, rs, re) = if is_fillet {
+        let r0 = radius.unwrap_or(d1);
+        let r1 = r_end.unwrap_or(r0);
+        (r0, r1, r0, r1, r0, r1)
+    } else {
+        (d1, d1, d2, d2, d1, d1)
+    };
+    let a_s = vs + perp_a * d1s;
+    let a_e = ve + perp_a * d1e;
+    let b_s = vs + perp_b * d2s;
+    let b_e = ve + perp_b * d2e;
     if a_s.distance(vs) <= MODEL_TOL_MM || b_s.distance(vs) <= MODEL_TOL_MM {
         return Err(KernelError::degenerate("blend distance collapsed the edge"));
     }
     let face_s = end_face(model, vs, fa, fb, edge_id)?;
     let face_e = end_face(model, ve, fa, fb, edge_id)?;
     let cyl = if is_fillet {
-        let r = radius.unwrap_or(d1);
-        Some(cylinder_blend(vs, ve, t, n_a, n_b, a_s, a_e, b_s, b_e, r)?)
+        if (rs - re).abs() > MODEL_TOL_MM * 10.0 {
+            Some(crate::ops::blend::nurbs_variable_blend(
+                vs, ve, t, n_a, n_b, a_s, a_e, b_s, b_e, rs, re,
+            )?)
+        } else {
+            Some(cylinder_blend(vs, ve, t, n_a, n_b, a_s, a_e, b_s, b_e, rs)?)
+        }
     } else {
         None
     };
@@ -284,11 +337,11 @@ fn plane_cylinder_ok(model: &Model, fa: FaceId, fb: FaceId, eid: EdgeId) -> bool
         .unwrap_or(false)
 }
 
-fn tangent_normal(model: &Model, face: FaceId, at: Point3) -> Result<Vec3, KernelError> {
+pub(crate) fn tangent_normal(model: &Model, face: FaceId, at: Point3) -> Result<Vec3, KernelError> {
     face_outward(model, face).or_else(|_| crate::ops::boolean::face_outward_normal(model, face, at))
 }
 
-fn inset_dir(
+pub(crate) fn inset_dir(
     n: Vec3,
     t: Vec3,
     model: &Model,
@@ -310,7 +363,7 @@ fn inset_dir(
     Ok(perp)
 }
 
-fn end_face(
+pub(crate) fn end_face(
     model: &Model,
     vertex: Point3,
     fa: FaceId,
@@ -337,15 +390,15 @@ fn end_face(
         }
     }
     if extra.len() != 1 {
-        return Err(KernelError::unsupported(
-            "edge vertex is not a simple three-face corner",
-        )
-        .with_entities(vec![edge_id.into()]));
+        return Err(
+            KernelError::unsupported("edge vertex is not a simple three-face corner")
+                .with_entities(vec![edge_id.into()]),
+        );
     }
     Ok(extra[0])
 }
 
-fn cylinder_blend(
+pub(crate) fn cylinder_blend(
     vs: Point3,
     ve: Point3,
     t: Vec3,
@@ -394,14 +447,14 @@ fn cylinder_blend(
     })
 }
 
-fn angle_in_frame(frame: &Frame, p: Point3) -> f64 {
+pub(crate) fn angle_in_frame(frame: &Frame, p: Point3) -> f64 {
     let d = p - frame.origin;
     let x = d.dot(frame.x_dir);
     let y = d.dot(frame.y_dir);
     y.atan2(x)
 }
 
-fn wrap_pi(a: f64) -> f64 {
+pub(crate) fn wrap_pi(a: f64) -> f64 {
     let mut s = a;
     while s <= -PI {
         s += 2.0 * PI;
@@ -412,9 +465,20 @@ fn wrap_pi(a: f64) -> f64 {
     s
 }
 
-fn apply_blend_to_pieces(pieces: &mut [FacePiece], b: &Blend) -> Result<(), KernelError> {
-    let arcs_s = b.cyl.as_ref().map(|c| vec![c.arc_s.clone()]).unwrap_or_default();
-    let arcs_e = b.cyl.as_ref().map(|c| vec![c.arc_e.clone()]).unwrap_or_default();
+pub(crate) fn apply_blend_to_pieces(
+    pieces: &mut [FacePiece],
+    b: &Blend,
+) -> Result<(), KernelError> {
+    let arcs_s = b
+        .cyl
+        .as_ref()
+        .map(|c| vec![c.arc_s.clone()])
+        .unwrap_or_default();
+    let arcs_e = b
+        .cyl
+        .as_ref()
+        .map(|c| vec![c.arc_e.clone()])
+        .unwrap_or_default();
     for p in pieces.iter_mut() {
         if p.source_id == b.face_a {
             let mut pts = loop_starts(&p.outer);
@@ -443,7 +507,7 @@ fn apply_blend_to_pieces(pieces: &mut [FacePiece], b: &Blend) -> Result<(), Kern
     Ok(())
 }
 
-fn rewrite_end_face(
+pub(crate) fn rewrite_end_face(
     piece: &mut FacePiece,
     old: Point3,
     a_pt: Point3,
@@ -474,17 +538,28 @@ fn rewrite_end_face(
     let _ = (prev_on_a, face_a_id);
     let mut next = pts;
     if !replace_vertex_with_pair(&mut next, old, first, second) {
-        return Err(KernelError::unsupported("failed to cut the end-face corner"));
+        return Err(KernelError::unsupported(
+            "failed to cut the end-face corner",
+        ));
     }
     piece.outer = specs_from_points(&next, arcs);
     Ok(())
 }
 
-fn piece_edge_on_source(_outer: &[crate::ops::boolean::EdgeSpec], _a: Point3, _b: Point3, _id: &str) -> bool {
+fn piece_edge_on_source(
+    _outer: &[crate::ops::boolean::EdgeSpec],
+    _a: Point3,
+    _b: Point3,
+    _id: &str,
+) -> bool {
     false
 }
 
-fn blend_face_piece(b: &Blend, feature_id: &str, is_fillet: bool) -> Result<FacePiece, KernelError> {
+pub(crate) fn blend_face_piece(
+    b: &Blend,
+    feature_id: &str,
+    is_fillet: bool,
+) -> Result<FacePiece, KernelError> {
     let role = if is_fillet {
         FeatureRole::Fillet {
             source_edge_id: b.edge_id.clone(),
@@ -667,11 +742,7 @@ fn offset_planar_solid(
         let fid = FaceId(i as u32);
         let (o, n) = plane_of_face(model, fid)?;
         let skip = open.contains(&fid);
-        let origin = if skip {
-            o
-        } else {
-            o + n * (-signed_thickness)
-        };
+        let origin = if skip { o } else { o + n * (-signed_thickness) };
         planes.push((origin, n));
     }
     let mut out = model.clone();
@@ -777,11 +848,7 @@ fn rim_pieces(
     Ok(rims)
 }
 
-pub fn thicken(
-    model: &Model,
-    distance: f64,
-    feature_id: &str,
-) -> Result<EditResult, KernelError> {
+pub fn thicken(model: &Model, distance: f64, feature_id: &str) -> Result<EditResult, KernelError> {
     if !(distance.is_finite() && distance.abs() > MODEL_TOL_MM) {
         return Err(KernelError::invalid_input(
             "thicken distance must be finite and non-zero",
@@ -807,9 +874,9 @@ pub fn thicken(
             "thicken requires a planar sheet face",
         ));
     }
-    let coplanar = planar.iter().all(|&f| {
-        same_plane_faces(model, planar[0], f)
-    });
+    let coplanar = planar
+        .iter()
+        .all(|&f| same_plane_faces(model, planar[0], f));
     if !coplanar {
         return Err(KernelError::unsupported(
             "thicken of non-coplanar sheet faces is not implemented",
@@ -823,9 +890,7 @@ pub fn thicken(
     let outer: Vec<Point2> = outer3.iter().map(|p| frame.to_plane(*p)).collect();
     let holes: Vec<PolyLoop> = holes3
         .iter()
-        .map(|h| {
-            PolyLoop::from_points(h.iter().map(|p| frame.to_plane(*p)).collect(), "h")
-        })
+        .map(|h| PolyLoop::from_points(h.iter().map(|p| frame.to_plane(*p)).collect(), "h"))
         .collect();
     let profile = PolyProfile {
         frame,
@@ -837,18 +902,16 @@ pub fn thicken(
     } else {
         (-distance, distance)
     };
-    let out = extrude(
-        profile,
-        ExtrudeExtent::Blind { depth, offset },
-        feature_id,
-    )?;
+    let out = extrude(profile, ExtrudeExtent::Blind { depth, offset }, feature_id)?;
     Ok(EditResult {
         id_map: IdMap {
             faces: vec![(
                 model.faces[face.0 as usize].stable_id.0.clone(),
                 out.faces
                     .iter()
-                    .find(|f| f.stable_id.0.contains("cap/bottom") || f.stable_id.0.contains("cap/top"))
+                    .find(|f| {
+                        f.stable_id.0.contains("cap/bottom") || f.stable_id.0.contains("cap/top")
+                    })
                     .map(|f| f.stable_id.0.clone())
                     .unwrap_or_else(|| out.faces[0].stable_id.0.clone()),
             )],
@@ -876,7 +939,65 @@ pub fn chamfer_from_input(input: &ChamferInput) -> Result<EditResult, KernelErro
 }
 
 pub fn fillet_from_input(input: &FilletInput) -> Result<EditResult, KernelError> {
-    fillet(&input.model, &input.edge_ids, input.radius, &input.feature_id)
+    fillet(
+        &input.model,
+        &input.edge_ids,
+        input.radius,
+        &input.feature_id,
+    )
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VariableRadiusFilletInput {
+    pub model: Model,
+    pub edge_id: String,
+    pub r_start: f64,
+    pub r_end: f64,
+    pub feature_id: String,
+}
+
+/// Variable-radius fillet along one straight edge. Radii at the start and end
+/// vertices are interpolated linearly; the blend face is a NURBS loft of
+/// circular sections (a cylinder when `r_start == r_end`).
+pub fn variable_radius_fillet(
+    model: &Model,
+    edge_id: &str,
+    r_start: f64,
+    r_end: f64,
+    feature_id: &str,
+) -> Result<EditResult, KernelError> {
+    if !(r_start.is_finite() && r_start > MODEL_TOL_MM) {
+        return Err(KernelError::invalid_input(
+            "variable-radius fillet start radius must be positive and finite",
+        ));
+    }
+    if !(r_end.is_finite() && r_end > MODEL_TOL_MM) {
+        return Err(KernelError::invalid_input(
+            "variable-radius fillet end radius must be positive and finite",
+        ));
+    }
+    blend_edges_radii(
+        model,
+        &[edge_id.to_string()],
+        r_start,
+        r_start,
+        Some(r_start),
+        Some(r_end),
+        feature_id,
+        true,
+    )
+}
+
+pub fn variable_radius_fillet_from_input(
+    input: &VariableRadiusFilletInput,
+) -> Result<EditResult, KernelError> {
+    variable_radius_fillet(
+        &input.model,
+        &input.edge_id,
+        input.r_start,
+        input.r_end,
+        &input.feature_id,
+    )
 }
 
 pub fn shell_from_input(input: &ShellInput) -> Result<EditResult, KernelError> {

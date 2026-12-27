@@ -604,7 +604,7 @@ pub fn patch_from_input(input: &PatchInput) -> Result<Model, KernelError> {
     sheet_from_surface(surf, &input.feature_id)
 }
 
-fn sheet_from_surface(surf: NurbsSurface, feature_id: &str) -> Result<Model, KernelError> {
+pub(crate) fn sheet_from_surface(surf: NurbsSurface, feature_id: &str) -> Result<Model, KernelError> {
     let (u0, u1) = surf.domain_u();
     let (v0, v1) = surf.domain_v();
     let p00 = surf.eval(u0, v0);

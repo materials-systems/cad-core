@@ -312,6 +312,33 @@ is `InvalidInput`. STEP AP214/AP242 is Phase 4 (`docs/step-mapping.md`).
   WASM stays in `crates/cad-kernel-3d` (`wasm.rs`); there is no separate
   `cad-kernel-3d-wasm` crate.
 
+## Phase 7b additions
+
+- **API_VERSION = 8.** Phase 0–7 calls keep their meaning. Capabilities add
+  `variable_radius_fillet`, `offset_surface`, `thicken_nurbs`,
+  `wrap_curve_to_surface`, `unwrap_face`.
+- **Variable-radius fillet** — linear `r(t)` along a straight edge;
+  blend face is a NURBS loft of circular sections. Equal radii still
+  produce a cylinder.
+- **3-edge corner blends** — three selected straight edges meeting at a
+  convex or concave box/prism vertex: three trimmed cylindrical fillets
+  plus a spherical (or NURBS) patch. Two-edge shared vertices stay
+  structured `Unsupported` with entity IDs. Degenerate / oversized
+  radius / self-intersecting corners also return `Unsupported` with IDs.
+- **Freeform offset / thicken** — NURBS (or planar) sheet faces: Greville-
+  style sampled normal offset fitted to a NURBS surface. Folded / focal
+  offsets return `SelfIntersecting` with the face id. `thicken_nurbs`
+  offsets the sheet and adds ruled sides.
+- **Draft** — planar (Phase 5) plus cylindrical, conical, and ruled
+  NURBS faces when pull is parallel to the axis / rulings. A cylinder
+  drafts to a cone.
+- **Wrap / unwrap** — wrap a 2D curve onto a cylindrical, conical,
+  planar, or NURBS face by arc-length / parametric mapping. Unwrap /
+  develop planar, cylindrical, conical, and developable ruled faces
+  (Gaussian |K| < 1e-4) to a 2D profile with area preservation.
+  Doubly-curved (sphere, torus, saddle) faces return `Unsupported`.
+- **Still no truck / OCCT Rust / Plasticity.** Editor backend remains OCCT.
+
 ## WASM output
 
 - Script: `pnpm build:wasm3d`
@@ -325,9 +352,10 @@ is `InvalidInput`. STEP AP214/AP242 is Phase 4 (`docs/step-mapping.md`).
 
 ## API compatibility
 
-`API_VERSION = 7`. `kernel3d_capabilities()` lists Phase 1–6 operations plus
-heal_body and assembly/instance ops. Once a version is released, existing
-calls keep their meaning; new operations are added to the capability list.
+`API_VERSION = 8`. `kernel3d_capabilities()` lists Phase 1–7 operations plus
+variable-radius fillet, freeform offset/thicken, wrap, and unwrap. Once a
+version is released, existing calls keep their meaning; new operations are
+added to the capability list.
 
 ## Layering
 

@@ -1,8 +1,9 @@
 # cad-kernel-3d WASM
 
-3D CAD kernel (Phase 7: heal, assemblies/instances, per-entity
-tolerances, plus NURBS, loft/sweep/pipe, fillets, analytic solids, and
-STEP) compiled to WebAssembly from `crates/cad-kernel-3d`. Apache-2.0.
+3D CAD kernel (Phase 7b / API 8: advanced blends, freeform offsets,
+wrap/unwrap, plus heal, assemblies, NURBS, loft/sweep/pipe, fillets,
+analytic solids, and STEP) compiled to WebAssembly from
+`crates/cad-kernel-3d`. Apache-2.0.
 
 This is the committed `wasm-pack --target web` output of `pnpm build:wasm3d`.
 It is **not** an npm package (do not publish). The 2D kernel WASM in
@@ -16,8 +17,8 @@ import init, {
   kernel3d_eval,
 } from "./cad_kernel_3d.js";
 await init();
-kernel3d_version();        // { api: 7, crate: "0.1.0" }
-kernel3d_capabilities();   // ["extrude", …, "nurbs", "heal_body", "create_assembly", …]
+kernel3d_version();        // { api: 8, crate: "0.1.0" }
+kernel3d_capabilities();   // ["extrude", …, "variable_radius_fillet", "unwrap_face", …]
 kernel3d_eval({ op: "extrude", args: { /* ExtrudeInput */ } });
 kernel3d_eval({ op: "shell", args: { model, thickness: 2, direction: "inward", feature_id: "sh" } });
 kernel3d_eval({ op: "export_step", args: { model, name: "Solid" } });

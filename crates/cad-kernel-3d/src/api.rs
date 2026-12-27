@@ -1,14 +1,14 @@
 //! Versioned kernel API: requests/results and error types.
 //!
-//! Phase 7 adds explicit `heal_body`, per-entity tolerances, and assemblies.
-//! Existing Phase 0–6 calls keep their meaning; the list is additive.
+//! Phase 7b (API 8) adds advanced blends, freeform offsets, and wrap/unwrap.
+//! Existing Phase 0–7 calls keep their meaning; the list is additive.
 
 use serde::{Deserialize, Serialize};
 
-/// Kernel API version. `7` is Phase 7 (heal / assemblies / per-entity
-/// tolerances). Existing calls keep their meaning once a version is released;
+/// Kernel API version. `8` is Phase 7b (advanced blends / freeform offsets /
+/// wrap-unwrap). Existing calls keep their meaning once a version is released;
 /// new calls are added additively.
-pub const API_VERSION: u32 = 7;
+pub const API_VERSION: u32 = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KernelVersion {
@@ -86,6 +86,14 @@ impl KernelError {
         }
     }
 
+    pub fn self_intersecting(message: impl Into<String>) -> Self {
+        Self {
+            code: ErrorCode::SelfIntersecting,
+            message: message.into(),
+            entities: Vec::new(),
+        }
+    }
+
     pub fn with_entities(mut self, entities: Vec<String>) -> Self {
         self.entities = entities;
         self
@@ -108,7 +116,7 @@ pub fn version() -> KernelVersion {
     }
 }
 
-/// Operations this build supports. Phase 7: heal + assemblies on top of Phase 6.
+/// Operations this build supports. Phase 7b: blends / offsets / wrap on Phase 7.
 pub fn capabilities() -> Vec<String> {
     [
         "extrude",
@@ -165,6 +173,11 @@ pub fn capabilities() -> Vec<String> {
         "assembly_mass_properties",
         "assembly_bbox",
         "tessellate_assembly",
+        "variable_radius_fillet",
+        "offset_surface",
+        "thicken_nurbs",
+        "wrap_curve_to_surface",
+        "unwrap_face",
     ]
     .into_iter()
     .map(str::to_string)
@@ -176,14 +189,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn version_is_phase_7() {
+    fn version_is_phase_7b() {
         let v = version();
-        assert_eq!(v.api, 7);
+        assert_eq!(v.api, 8);
         assert_eq!(v.crate_version, "0.1.0");
     }
 
     #[test]
-    fn capabilities_list_phase_7_ops() {
+    fn capabilities_list_phase_7b_ops() {
         let caps = capabilities();
         assert!(caps.contains(&"extrude".to_string()));
         assert!(caps.contains(&"revolve".to_string()));
@@ -209,5 +222,10 @@ mod tests {
         assert!(caps.contains(&"add_instance".to_string()));
         assert!(caps.contains(&"flatten_assembly".to_string()));
         assert!(caps.contains(&"tessellate_assembly".to_string()));
+        assert!(caps.contains(&"variable_radius_fillet".to_string()));
+        assert!(caps.contains(&"offset_surface".to_string()));
+        assert!(caps.contains(&"thicken_nurbs".to_string()));
+        assert!(caps.contains(&"wrap_curve_to_surface".to_string()));
+        assert!(caps.contains(&"unwrap_face".to_string()));
     }
 }
