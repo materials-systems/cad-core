@@ -254,6 +254,7 @@ export function CadCanvas() {
     [hoverEntity],
   );
 
+  const kernel3dBackend = useCadStore((s) => s.kernel3dBackend);
   const featureRebuildSig = useMemo(
     () =>
       JSON.stringify({
@@ -261,8 +262,9 @@ export function CadCanvas() {
         entities: doc.entities,
         features: doc.features,
         featureOrder: doc.featureOrder,
+        kernel3dBackend,
       }),
-    [doc],
+    [doc, kernel3dBackend],
   );
   const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 });
   const calloutItems = useMemo(() => {

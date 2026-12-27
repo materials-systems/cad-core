@@ -88,6 +88,40 @@ import {
 import { uniqueSolidName } from "../kernel/occtGeometry";
 import { planeNormal, sketchToWorld } from "../domain/sketchPlanes";
 import {
+  DEFAULT_KERNEL_3D_BACKEND,
+  getKernel3dBackend,
+  kernel3dHashSuffix,
+  type Kernel3dBackendId,
+} from "../kernel3d/backend";
+import {
+  createRebuildKernelCtx,
+  rustActive,
+  type RebuildKernelCtx,
+} from "../kernel3d/dispatcher";
+import { setLastRustModels } from "../kernel3d/rust3dClient";
+import {
+  extrudeExtent,
+  loftProfileForSketch,
+  pathToWorld,
+  rustBoolean,
+  rustChamfer,
+  rustCircularPattern,
+  rustExtrudeRegions,
+  rustExtrudeRings,
+  rustFillet,
+  rustLinearPattern,
+  rustLoft,
+  rustMirror,
+  rustPipe,
+  rustRevolve,
+  rustShell,
+  rustSweep,
+  rustThicken,
+  rustModelForShape,
+  sketchFrameDto,
+} from "../kernel3d/rebuildAdapter";
+import { frameDtoFromPlaneFrame, type PolyProfileDto } from "../kernel3d/profiles";
+import {
   buildSolid,
   combineProfileRings,
   patternMeshCircular,
@@ -102,7 +136,7 @@ export type FeatureSolid = {
   mesh: MeshBuffers;
   /** Cache key that produced this mesh */
   hash: string;
-  engine: "occt" | "mesh" | "brep-cache";
+  engine: "occt" | "mesh" | "brep-cache" | "rust-3d";
 };
 
 export type FeatureStatusKind =
@@ -176,8 +210,22 @@ function toOcctCombine(c: ExtrudeFeature["combine"]): OcctCombine {
   return c;
 }
 
-/** Stable hash for one solid feature + its sketch geometry. */
-export function hashFeatureSolid(doc: CadDocument, f: CadFeature): string | null {
+/**
+ * Stable hash for one solid feature + its sketch geometry.
+ * `backend` is optional so existing OCCT snapshots stay byte-identical;
+ * rebuild passes the live backend so rust-3d does not reuse OCCT cache.
+ */
+export function hashFeatureSolid(
+  doc: CadDocument,
+  f: CadFeature,
+  backend: Kernel3dBackendId = DEFAULT_KERNEL_3D_BACKEND,
+): string | null {
+  const hash = hashFeatureSolidCore(doc, f);
+  if (hash == null) return hash;
+  return hash + kernel3dHashSuffix(backend);
+}
+
+function hashFeatureSolidCore(doc: CadDocument, f: CadFeature): string | null {
   if (f.kind === "sketch") return null;
   const params = parametersHash(doc);
   if (f.kind === "fillet") {
@@ -567,7 +615,10 @@ function customCutFlip(
  */
 export async function rebuildFeatureSolids(
   doc: CadDocument,
-  opts?: { pickSourceFeatureId?: string | null },
+  opts?: {
+    pickSourceFeatureId?: string | null;
+    backend?: Kernel3dBackendId;
+  },
 ): Promise<RebuildResult> {
   const out: FeatureSolid[] = [];
   const used = new Set<string>();
@@ -596,6 +647,8 @@ export async function rebuildFeatureSolids(
         f.kind === "surface"),
   );
   const pickSourceFeatureId = opts?.pickSourceFeatureId ?? null;
+  const backend = opts?.backend ?? getKernel3dBackend();
+  const ctx = createRebuildKernelCtx(backend);
 
   for (const f of features) {
     if (f.suppressed) {
@@ -617,7 +670,7 @@ export async function rebuildFeatureSolids(
     }
     if (!isSolidFeature(f)) continue;
 
-    const hash = hashFeatureSolid(doc, f);
+    const hash = hashFeatureSolid(doc, f, backend);
     if (!hash) {
       statuses[f.id] = { status: "failed", message: "Invalid feature" };
       continue;
@@ -673,6 +726,7 @@ export async function rebuildFeatureSolids(
       hash,
       shapes,
       edgeCounts,
+      ctx,
     );
     if (built.solid) {
       meshCache.set(hash, built.solid);
@@ -686,11 +740,7 @@ export async function rebuildFeatureSolids(
           if (n > 0) edgeCounts[f.id] = n;
         }
       }
-      let message = built.warning
-        ? `${built.solid.engine === "occt" ? "OCCT" : "Mesh"} · ${built.warning}`
-        : built.solid.engine === "occt"
-          ? "OCCT"
-          : "Mesh fallback";
+      let message = engineStatusMessage(built.solid.engine, built.warning);
       if (f.kind === "surface") {
         const sh = shapes.get(f.id);
         if (sh) {
@@ -727,7 +777,7 @@ export async function rebuildFeatureSolids(
       delete brepCache[id];
       continue;
     }
-    const h = hashFeatureSolid(doc, f);
+    const h = hashFeatureSolid(doc, f, backend);
     if (!h || brepCache[id]?.hash !== h) {
       // keep only if still matching after this rebuild
       if (!used.has(brepCache[id]?.hash ?? "")) {
@@ -782,6 +832,15 @@ export async function rebuildFeatureSolids(
     });
   }
   setLastOcctSolids(namedSolids);
+  setLastRustModels(
+    namedSolids
+      .filter((s) => ctx.rustModels.has(s.featureId))
+      .map((s) => ({
+        featureId: s.featureId,
+        name: s.name,
+        model: ctx.rustModels.get(s.featureId)!,
+      })),
+  );
   let volumeMm3 = 0;
   let areaMm2 = 0;
   let bodies = 0;
@@ -819,9 +878,11 @@ function labelFor(
   const tag =
     engine === "occt"
       ? " · OCCT"
-      : engine === "brep-cache"
-        ? " · cache"
-        : "";
+      : engine === "rust-3d"
+        ? " · Rust 3D"
+        : engine === "brep-cache"
+          ? " · cache"
+          : "";
   if (f.kind === "extrude") {
     const off = f.offsetMm ?? 0;
     const offTag = off ? ` @${off}` : "";
@@ -880,11 +941,58 @@ function labelFor(
   return f.kind;
 }
 
+function engineStatusMessage(
+  engine: FeatureSolid["engine"],
+  warning?: string,
+): string {
+  const tag =
+    engine === "occt"
+      ? "OCCT"
+      : engine === "rust-3d"
+        ? "Rust 3D"
+        : engine === "brep-cache"
+          ? "Cached BREP"
+          : "Mesh";
+  if (warning) return `${tag} · ${warning}`;
+  return engine === "mesh" ? "Mesh fallback" : tag;
+}
+
+function rustBuilt(
+  f: CadFeature,
+  hash: string,
+  rust: { mesh: FeatureSolid["mesh"]; engine: "rust-3d" },
+): { solid: FeatureSolid; warning?: string } {
+  return {
+    solid: {
+      featureId: f.id,
+      label: labelFor(f, "rust-3d"),
+      mesh: rust.mesh,
+      hash,
+      engine: "rust-3d",
+    },
+  };
+}
+
+function withRustFallbackWarning(
+  ctx: RebuildKernelCtx,
+  built: { solid: FeatureSolid | null; error?: string; warning?: string },
+): { solid: FeatureSolid | null; error?: string; warning?: string } {
+  if (!built.solid || built.solid.engine !== "occt" || !ctx.fallbackReason) {
+    return built;
+  }
+  const prefix = `rust-3d fallback: ${ctx.fallbackReason}`;
+  return {
+    ...built,
+    warning: built.warning ? `${prefix}; ${built.warning}` : prefix,
+  };
+}
+
 async function solidFromRegionExtrude(
   doc: CadDocument,
   f: ExtrudeFeature,
   hash: string,
   shapes: Map<string, ShapeHandle>,
+  ctx: RebuildKernelCtx,
 ): Promise<{ solid: FeatureSolid | null; error?: string; warning?: string }> {
   try {
     const sketch = doc.features?.[f.sketchId];
@@ -948,6 +1056,45 @@ async function solidFromRegionExtrude(
             spacingV: resolveMm(doc, f.array.spacingV ?? 0, f.array.spacingVParamId),
           }
         : f.array;
+    if (
+      rustActive(ctx) &&
+      !f.throughAll &&
+      !array &&
+      regions.length === 1
+    ) {
+      const targetModel =
+        (op === "join" || op === "cut") && f.targetFeatureId
+          ? await rustModelForShape(
+              ctx,
+              f.targetFeatureId,
+              shapes.get(f.targetFeatureId),
+            )
+          : undefined;
+      const rust = await rustExtrudeRegions(ctx, {
+        featureId: f.id,
+        outer: regions[0]!.outer,
+        holes: regions[0]!.holes,
+        frame: custom
+          ? frameDtoFromPlaneFrame(custom)
+          : sketchFrameDto(doc, f.sketchId),
+        extent: extrudeExtent(
+          f,
+          planeOffsetMm,
+          depthMm,
+          resolveMm(doc, f.depth2Mm ?? depthMm, f.depth2ParamId),
+        ),
+        booleanOp: op === "join" || op === "cut" ? op : undefined,
+        targetModel: targetModel ?? undefined,
+      });
+      if (rust) {
+        shapes.set(f.id, rust.shape);
+        const warning = formatRegionProblems(problems);
+        return {
+          ...rustBuilt(f, hash, rust),
+          warning: warning || undefined,
+        };
+      }
+    }
     const occt = await occtExtrudeRegions({
       regions,
       plane,
@@ -971,7 +1118,7 @@ async function solidFromRegionExtrude(
     }
     shapes.set(f.id, occt.shape);
     const warning = formatRegionProblems(problems);
-    return {
+    return withRustFallbackWarning(ctx, {
       solid: {
         featureId: f.id,
         label: labelFor(f, "occt"),
@@ -980,7 +1127,7 @@ async function solidFromRegionExtrude(
         engine: "occt",
       },
       warning: warning || undefined,
-    };
+    });
   } catch (err) {
     return {
       solid: null,
@@ -995,10 +1142,11 @@ async function solidFromFeatureDetailed(
   hash: string,
   shapes: Map<string, ShapeHandle>,
   edgeCounts: Record<string, number>,
+  ctx: RebuildKernelCtx,
 ): Promise<{ solid: FeatureSolid | null; error?: string; warning?: string }> {
   if (f.kind === "extrude") {
     if (f.profileMode === "regions") {
-      return solidFromRegionExtrude(doc, f, hash, shapes);
+      return solidFromRegionExtrude(doc, f, hash, shapes, ctx);
     }
     const raw = await ringsForSketch(doc, f.sketchId, "none");
     if (!raw) return { solid: null, error: "Sketch has no closed profile" };
@@ -1018,6 +1166,21 @@ async function solidFromFeatureDetailed(
       : extrudeSpan(doc, f);
     const plane = custom ? "top" : sketchPlaneId(doc, f.sketchId);
 
+    if (rustActive(ctx) && (f.combine ?? "none") === "none") {
+      const rust = await rustExtrudeRings(ctx, {
+        featureId: f.id,
+        rings: raw,
+        frame: custom
+          ? frameDtoFromPlaneFrame(custom)
+          : sketchFrameDto(doc, f.sketchId),
+        extent: { kind: "blind", depth, offset: z0 },
+      });
+      if (rust) {
+        shapes.set(f.id, rust.shape);
+        return rustBuilt(f, hash, rust);
+      }
+    }
+
     let occt = await occtExtrudeRings(
       raw,
       depth,
@@ -1030,7 +1193,7 @@ async function solidFromFeatureDetailed(
     }
     if (occt) {
       shapes.set(f.id, occt.shape);
-      return {
+      return withRustFallbackWarning(ctx, {
         solid: {
           featureId: f.id,
           label: labelFor(f, "occt"),
@@ -1038,7 +1201,7 @@ async function solidFromFeatureDetailed(
           hash,
           engine: "occt",
         },
-      };
+      });
     }
 
     const meshRings =
@@ -1082,6 +1245,21 @@ async function solidFromFeatureDetailed(
     const custom = sketchCustomFrame(doc, f.sketchId);
     const planeZ = custom ? 0 : sketchPlaneZMm(doc, f.sketchId);
     const plane = custom ? "top" : sketchPlaneId(doc, f.sketchId);
+    if (rustActive(ctx) && combine === "none") {
+      const rust = await rustRevolve(ctx, {
+        featureId: f.id,
+        rings: raw,
+        frame: custom
+          ? frameDtoFromPlaneFrame(custom)
+          : sketchFrameDto(doc, f.sketchId, planeZ),
+        axis,
+        angleDeg: f.angleDeg,
+      });
+      if (rust) {
+        shapes.set(f.id, rust.shape);
+        return rustBuilt(f, hash, rust);
+      }
+    }
     let occt = await occtRevolveRings(
       raw,
       f.angleDeg,
@@ -1095,7 +1273,7 @@ async function solidFromFeatureDetailed(
     }
     if (occt) {
       shapes.set(f.id, occt.shape);
-      return {
+      return withRustFallbackWarning(ctx, {
         solid: {
           featureId: f.id,
           label: labelFor(f, "occt"),
@@ -1103,7 +1281,7 @@ async function solidFromFeatureDetailed(
           hash,
           engine: "occt",
         },
-      };
+      });
     }
     const meshRings =
       combine === "none"
@@ -1138,12 +1316,27 @@ async function solidFromFeatureDetailed(
       return { solid: null, error: "Missing source solid (rebuild failed upstream)" };
     }
     const radius = resolveMm(doc, f.radiusMm, f.radiusParamId);
+    if (rustActive(ctx)) {
+      const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+      if (model) {
+        const rust = await rustFillet(ctx, {
+          featureId: f.id,
+          model,
+          radius,
+          edgeIndices: f.edgeIndices,
+        });
+        if (rust) {
+          shapes.set(f.id, rust.shape);
+          return rustBuilt(f, hash, rust);
+        }
+      }
+    }
     const result = await occtFilletEdges(src, radius, f.edgeIndices);
     if (!result) return { solid: null, error: "OCCT fillet failed" };
     shapes.set(f.id, result.shape);
     edgeCounts[f.sourceFeatureId] = result.edgeCount;
     edgeCounts[f.id] = result.edgeCount;
-    return {
+    return withRustFallbackWarning(ctx, {
       solid: {
         featureId: f.id,
         label: labelFor(f, "occt"),
@@ -1151,7 +1344,7 @@ async function solidFromFeatureDetailed(
         hash,
         engine: "occt",
       },
-    };
+    });
   }
 
   if (f.kind === "chamfer") {
@@ -1160,12 +1353,27 @@ async function solidFromFeatureDetailed(
       return { solid: null, error: "Missing source solid (rebuild failed upstream)" };
     }
     const dist = resolveMm(doc, f.distanceMm, f.distanceParamId);
+    if (rustActive(ctx)) {
+      const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+      if (model) {
+        const rust = await rustChamfer(ctx, {
+          featureId: f.id,
+          model,
+          distance: dist,
+          edgeIndices: f.edgeIndices,
+        });
+        if (rust) {
+          shapes.set(f.id, rust.shape);
+          return rustBuilt(f, hash, rust);
+        }
+      }
+    }
     const result = await occtChamferEdges(src, dist, f.edgeIndices);
     if (!result) return { solid: null, error: "OCCT chamfer failed" };
     shapes.set(f.id, result.shape);
     edgeCounts[f.sourceFeatureId] = result.edgeCount;
     edgeCounts[f.id] = result.edgeCount;
-    return {
+    return withRustFallbackWarning(ctx, {
       solid: {
         featureId: f.id,
         label: labelFor(f, "occt"),
@@ -1173,7 +1381,7 @@ async function solidFromFeatureDetailed(
         hash,
         engine: "occt",
       },
-    };
+    });
   }
 
   if (f.kind === "pattern") {
@@ -1182,11 +1390,27 @@ async function solidFromFeatureDetailed(
       const count = Math.max(2, Math.round(f.count ?? f.countX) || 2);
       const angleDeg = f.angleDeg ?? 360;
       const axis = f.axis === "x" || f.axis === "y" || f.axis === "z" ? f.axis : "z";
+      if (src && rustActive(ctx)) {
+        const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+        if (model) {
+          const rust = await rustCircularPattern(ctx, {
+            featureId: f.id,
+            model,
+            count,
+            angleDeg,
+            axis,
+          });
+          if (rust) {
+            shapes.set(f.id, rust.shape);
+            return rustBuilt(f, hash, rust);
+          }
+        }
+      }
       if (src) {
         const result = await occtCircularPattern(src, count, angleDeg, axis);
         if (result) {
           shapes.set(f.id, result.shape);
-          return {
+          return withRustFallbackWarning(ctx, {
             solid: {
               featureId: f.id,
               label: labelFor(f, "occt"),
@@ -1194,11 +1418,11 @@ async function solidFromFeatureDetailed(
               hash,
               engine: "occt",
             },
-          };
+          });
         }
       }
       const srcFeat = doc.features?.[f.sourceFeatureId];
-      const srcHash = srcFeat ? hashFeatureSolid(doc, srcFeat) : null;
+      const srcHash = srcFeat ? hashFeatureSolid(doc, srcFeat, ctx.backend) : null;
       const srcSolid = srcHash ? meshCache.get(srcHash) : undefined;
       if (!srcSolid) {
         return {
@@ -1221,6 +1445,23 @@ async function solidFromFeatureDetailed(
     }
     const sx = resolveMm(doc, f.spacingXMm, f.spacingXParamId);
     const sy = resolveMm(doc, f.spacingYMm, f.spacingYParamId);
+    if (src && rustActive(ctx)) {
+      const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+      if (model) {
+        const rust = await rustLinearPattern(ctx, {
+          featureId: f.id,
+          model,
+          countX: f.countX,
+          countY: f.countY,
+          spacingX: sx,
+          spacingY: sy,
+        });
+        if (rust) {
+          shapes.set(f.id, rust.shape);
+          return rustBuilt(f, hash, rust);
+        }
+      }
+    }
     if (src) {
       const result = await occtLinearPattern(
         src,
@@ -1231,7 +1472,7 @@ async function solidFromFeatureDetailed(
       );
       if (result) {
         shapes.set(f.id, result.shape);
-        return {
+        return withRustFallbackWarning(ctx, {
           solid: {
             featureId: f.id,
             label: labelFor(f, "occt"),
@@ -1239,11 +1480,11 @@ async function solidFromFeatureDetailed(
             hash,
             engine: "occt",
           },
-        };
+        });
       }
     }
     const srcFeat = doc.features?.[f.sourceFeatureId];
-    const srcHash = srcFeat ? hashFeatureSolid(doc, srcFeat) : null;
+    const srcHash = srcFeat ? hashFeatureSolid(doc, srcFeat, ctx.backend) : null;
     const srcSolid = srcHash ? meshCache.get(srcHash) : undefined;
     if (!srcSolid) {
       return {
@@ -1284,10 +1525,26 @@ async function solidFromFeatureDetailed(
             : "Missing boolean input B",
       };
     }
+    if (rustActive(ctx)) {
+      const am = await rustModelForShape(ctx, f.aFeatureId, a);
+      const bm = await rustModelForShape(ctx, f.bFeatureId, b);
+      if (am && bm) {
+        const rust = await rustBoolean(ctx, {
+          featureId: f.id,
+          op: f.op,
+          a: am,
+          b: bm,
+        });
+        if (rust) {
+          shapes.set(f.id, rust.shape);
+          return rustBuilt(f, hash, rust);
+        }
+      }
+    }
     const result = await occtBooleanShapes(f.op, a, b);
     if (!result) return { solid: null, error: `OCCT ${f.op} failed` };
     shapes.set(f.id, result.shape);
-    return {
+    return withRustFallbackWarning(ctx, {
       solid: {
         featureId: f.id,
         label: labelFor(f, "occt"),
@@ -1295,25 +1552,39 @@ async function solidFromFeatureDetailed(
         hash,
         engine: "occt",
       },
-    };
+    });
   }
 
   if (f.kind === "loft") {
     if (f.sketchIds.length < 2) {
       return { solid: null, error: "Loft needs ≥2 sketches" };
     }
-    const sections = [];
+    const sections: OcctProfileSection[] = [];
+    const rustProfiles: PolyProfileDto[] = [];
     for (const sid of f.sketchIds) {
       const rings = await ringsForSketch(doc, sid, "none");
       if (!rings?.[0]) {
         return { solid: null, error: `Loft sketch missing profile` };
       }
       sections.push(occtSectionForSketch(doc, sid, rings[0]));
+      const profile = loftProfileForSketch(doc, sid, rings[0]);
+      if (profile) rustProfiles.push(profile);
+    }
+    if (rustActive(ctx) && rustProfiles.length === f.sketchIds.length) {
+      const rust = await rustLoft(ctx, {
+        featureId: f.id,
+        profiles: rustProfiles,
+        ruled: f.ruled,
+      });
+      if (rust) {
+        shapes.set(f.id, rust.shape);
+        return rustBuilt(f, hash, rust);
+      }
     }
     const result = await occtLoftProfiles(sections, !!f.ruled);
     if (!result) return { solid: null, error: "OCCT loft failed" };
     shapes.set(f.id, result.shape);
-    return {
+    return withRustFallbackWarning(ctx, {
       solid: {
         featureId: f.id,
         label: labelFor(f, "occt"),
@@ -1321,7 +1592,7 @@ async function solidFromFeatureDetailed(
         hash,
         engine: "occt",
       },
-    };
+    });
   }
 
   if (f.kind === "sweep") {
@@ -1331,6 +1602,20 @@ async function solidFromFeatureDetailed(
     }
     const path = pathFromEntityIds(doc, f.pathEntityIds);
     if (!path) return { solid: null, error: "Sweep needs an open path" };
+    if (rustActive(ctx)) {
+      const profile = loftProfileForSketch(doc, f.profileSketchId, rings[0]);
+      if (profile) {
+        const rust = await rustSweep(ctx, {
+          featureId: f.id,
+          profile,
+          path: pathToWorld(path.path, path.plane, path.offsetMm, path.frame),
+        });
+        if (rust) {
+          shapes.set(f.id, rust.shape);
+          return rustBuilt(f, hash, rust);
+        }
+      }
+    }
     const result = await occtSweepProfile(
       occtSectionForSketch(doc, f.profileSketchId, rings[0]),
       {
@@ -1342,7 +1627,7 @@ async function solidFromFeatureDetailed(
     );
     if (!result) return { solid: null, error: "OCCT sweep failed" };
     shapes.set(f.id, result.shape);
-    return {
+    return withRustFallbackWarning(ctx, {
       solid: {
         featureId: f.id,
         label: labelFor(f, "occt"),
@@ -1350,13 +1635,24 @@ async function solidFromFeatureDetailed(
         hash,
         engine: "occt",
       },
-    };
+    });
   }
 
   if (f.kind === "pipe") {
     const path = pathFromEntityIds(doc, f.pathEntityIds);
     if (!path) return { solid: null, error: "Pipe needs an open path" };
     const radius = resolveMm(doc, f.radiusMm, f.radiusParamId);
+    if (rustActive(ctx)) {
+      const rust = await rustPipe(ctx, {
+        featureId: f.id,
+        path: pathToWorld(path.path, path.plane, path.offsetMm, path.frame),
+        radius,
+      });
+      if (rust) {
+        shapes.set(f.id, rust.shape);
+        return rustBuilt(f, hash, rust);
+      }
+    }
     const result = await occtPipePath(
       {
         ring: path.path,
@@ -1368,7 +1664,7 @@ async function solidFromFeatureDetailed(
     );
     if (!result) return { solid: null, error: "OCCT pipe failed" };
     shapes.set(f.id, result.shape);
-    return {
+    return withRustFallbackWarning(ctx, {
       solid: {
         featureId: f.id,
         label: labelFor(f, "occt"),
@@ -1376,7 +1672,7 @@ async function solidFromFeatureDetailed(
         hash,
         engine: "occt",
       },
-    };
+    });
   }
 
   if (f.kind === "mirror") {
@@ -1387,10 +1683,24 @@ async function solidFromFeatureDetailed(
         error: "Missing source solid for mirror",
       };
     }
+    if (rustActive(ctx)) {
+      const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+      if (model) {
+        const rust = await rustMirror(ctx, {
+          featureId: f.id,
+          model,
+          plane: f.plane,
+        });
+        if (rust) {
+          shapes.set(f.id, rust.shape);
+          return rustBuilt(f, hash, rust);
+        }
+      }
+    }
     const result = await occtMirrorShape(src, f.plane);
     if (!result) return { solid: null, error: "OCCT mirror failed" };
     shapes.set(f.id, result.shape);
-    return {
+    return withRustFallbackWarning(ctx, {
       solid: {
         featureId: f.id,
         label: labelFor(f, "occt"),
@@ -1398,13 +1708,29 @@ async function solidFromFeatureDetailed(
         hash,
         engine: "occt",
       },
-    };
+    });
   }
 
   if (f.kind === "shell") {
     const src = shapes.get(f.sourceFeatureId);
     if (!src) return { solid: null, error: "Missing source solid for shell" };
     const t = resolveMm(doc, f.thicknessMm, f.thicknessParamId);
+    if (rustActive(ctx)) {
+      const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+      if (model) {
+        const rust = await rustShell(ctx, {
+          featureId: f.id,
+          model,
+          thickness: t,
+          direction: f.direction === "outward" ? "outward" : "inward",
+          faceIndices: f.faceIndices,
+        });
+        if (rust) {
+          shapes.set(f.id, rust.shape);
+          return rustBuilt(f, hash, rust);
+        }
+      }
+    }
     const result = await occtShellSolid(src, t, {
       faceIndices: f.faceIndices,
       openFaceKeys: f.openFaceKeys,
@@ -1417,7 +1743,7 @@ async function solidFromFeatureDetailed(
       };
     }
     shapes.set(f.id, result.shape);
-    return {
+    return withRustFallbackWarning(ctx, {
       solid: {
         featureId: f.id,
         label: labelFor(f, "occt"),
@@ -1425,17 +1751,31 @@ async function solidFromFeatureDetailed(
         hash,
         engine: "occt",
       },
-    };
+    });
   }
 
   if (f.kind === "thicken") {
     const src = shapes.get(f.sourceFeatureId);
     if (!src) return { solid: null, error: "Missing source solid for thicken" };
     const d = resolveMm(doc, f.distanceMm, f.distanceParamId);
+    if (rustActive(ctx)) {
+      const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+      if (model) {
+        const rust = await rustThicken(ctx, {
+          featureId: f.id,
+          model,
+          distance: d,
+        });
+        if (rust) {
+          shapes.set(f.id, rust.shape);
+          return rustBuilt(f, hash, rust);
+        }
+      }
+    }
     const result = await occtOffsetSolid(src, d);
     if (!result) return { solid: null, error: "OCCT thicken failed" };
     shapes.set(f.id, result.shape);
-    return {
+    return withRustFallbackWarning(ctx, {
       solid: {
         featureId: f.id,
         label: labelFor(f, "occt"),
@@ -1443,7 +1783,7 @@ async function solidFromFeatureDetailed(
         hash,
         engine: "occt",
       },
-    };
+    });
   }
 
   if (f.kind === "draft") {

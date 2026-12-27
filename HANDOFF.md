@@ -1,6 +1,64 @@
 # HANDOFF
 
-## 3D Kernel Phase 6 (this PR)
+## Editor Rust 3D backend slot (this PR)
+
+### Goal
+
+Wire the Rust 3D WASM kernel (`cad-kernel-3d`, `API_VERSION = 6`) into
+the editor rebuild pipeline as an opt-in backend `'occt' | 'rust-3d'`.
+OCCT stays the default. When `'rust-3d'` is selected, route supported
+ops (extrude, revolve, transform/pattern, booleans, fillet/chamfer/shell,
+loft/sweep/pipe, STEP import/export) through the Rust kernel and fall
+back to OCCT on `Unsupported` / `NotImplemented`. Record which backend
+handled each feature. Leave the 2D kernel untouched. Review-only; do
+not merge.
+
+### Done so far
+
+- **Backend slot** — `packages/cad-core/src/kernel3d/backend.ts`
+  (`Kernel3dBackendId`, localStorage preference, hash suffix only for
+  rust-3d so existing OCCT `hashFeatureSolid` snapshots stay identical).
+- **Dispatcher** — `rust3dClient.ts` lazy-loads WASM; `dispatcher.ts`
+  evaluates `kernel3d_eval`, then bridges the rust Model to an OCCT
+  `ShapeHandle` via STEP so picking, BREP cache, and downstream OCCT
+  still work. Auto-fallback on structured kernel errors.
+- **Rebuild routing** — `rebuildFeatures.ts` tries rust adapters before
+  OCCT for extrude / revolve / fillet / chamfer / patterns / boolean /
+  loft / sweep / pipe / mirror / shell / thicken. Feature status
+  messages show `Rust 3D` vs `OCCT` and include the fallback reason.
+- **UI** — compact status-bar selector, default **OCCT**, opt-in
+  **Rust 3D (experimental)**. Viewport rebuilds when the selector
+  changes; STEP import/export prefers rust when selected.
+- **Tests** — default is `'occt'`; rust-3d routes and falls back on
+  `Unsupported` / `NotImplemented`; StatusBar selector present.
+
+### Files that matter
+
+- `packages/cad-core/src/kernel3d/{backend,dispatcher,rust3dClient,rebuildAdapter,errors,profiles}.ts`
+- `packages/cad-core/src/viewports/rebuildFeatures.ts`
+- `packages/cad-core/src/{store/cadStore,ui/StatusBar,viewports/Viewport3D}.ts(x)`
+- `packages/cad-core/src/kernel3d/{backend,dispatcher,kernel3d.editor}.test.ts`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Live-test on `demo.materials.systems`: box extrude on rust-3d, then
+   a multi-edge fillet (expect OCCT fallback) and confirm feature-tree
+   badges show Rust vs OCCT.
+2. Tighten face/edge id mapping after the STEP bridge so rust fillet
+   edge indices match OCCT pick indices without relying on rust-model
+   ids that may not survive the round-trip.
+
+### Open questions
+
+- Should rust-handled solids skip the STEP→OCCT bridge when the next
+  feature is also rust-native, and only tessellate from the rust Model?
+- Persist the backend choice on the document vs keep it as UI state
+  (current: localStorage only, so files always rebuild on OCCT by
+  default)?
+
+## 3D Kernel Phase 6
+
 
 ### Goal
 

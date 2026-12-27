@@ -48,6 +48,9 @@ import {
   setLastOcctShape,
   type OcctEdgePolyline,
 } from "../kernel/occtClient";
+import { shouldRouteToRust3d } from "../kernel3d/backend";
+import { createRebuildKernelCtx, importStepPreferRust } from "../kernel3d/dispatcher";
+import { exportLastRustStep } from "../kernel3d/rust3dClient";
 import { formatLengthMm, sketchOwningEntity } from "../domain/inspectorSelection";
 import {
   regionDragBlocksCamera,
@@ -517,6 +520,7 @@ export function Viewport3D() {
   const chromeHost = useViewportChromeHost();
   const hostRef = useRef<HTMLDivElement>(null);
   const doc = useCadStore((s) => s.doc);
+  const kernel3dBackend = useCadStore((s) => s.kernel3dBackend);
   const selectedIds = useCadStore((s) => s.selectedIds);
   const activeLayerId = useCadStore((s) => s.activeLayerId);
   const activeFeatureId = useCadStore((s) => s.activeFeatureId);
@@ -1270,10 +1274,12 @@ export function Viewport3D() {
         }
         let tris = 0;
         let occtN = 0;
+        let rustN = 0;
         for (const s of visible) {
           meshes.push(addMesh(scene, s.mesh, SOLID_COLOR, s.featureId));
           tris += s.mesh.indices.length / 3;
-          if (s.engine !== "mesh") occtN += 1;
+          if (s.engine === "rust-3d") rustN += 1;
+          else if (s.engine !== "mesh") occtN += 1;
         }
         if (shellFeatureId && shellPickSourceId) {
           const srcSolid = solids.find(
@@ -1344,7 +1350,7 @@ export function Viewport3D() {
             (s) => s.status === "failed",
           ).length;
           setHint(
-            `${visible.length} feature(s) · ${tris} tris${occtN ? ` · ${occtN} OCCT` : ""}${failN ? ` · ${failN} failed` : ""}`,
+            `${visible.length} feature(s) · ${tris} tris${occtN ? ` · ${occtN} OCCT` : ""}${rustN ? ` · ${rustN} Rust 3D` : ""}${failN ? ` · ${failN} failed` : ""}`,
           );
         }
         const solidSig = visible.map((s) => `${s.featureId}:${s.hash}`).join("|");
@@ -2828,6 +2834,10 @@ export function Viewport3D() {
     scheduleRebuildRef.current?.();
   }, [activeLayerId, planeMode, hasSolidFeatures, occtBuffers]);
 
+  useEffect(() => {
+    scheduleRebuildRef.current?.();
+  }, [kernel3dBackend]);
+
   // Keep body highlight / appearance in sync when selection or colors change.
   const appearanceSig = JSON.stringify({
     a: doc.appearance ?? null,
@@ -3388,7 +3398,13 @@ export function Viewport3D() {
     if (hasSolidFeatures && !occtBuffers) {
       await rebuildFeatureSolids(doc);
     }
-    const step = await exportLastStep();
+    let step: string | null = null;
+    let via = "OCCT";
+    if (shouldRouteToRust3d(kernel3dBackend)) {
+      step = await exportLastRustStep();
+      if (step) via = "Rust 3D";
+    }
+    if (!step) step = await exportLastStep();
     if (!step) {
       setHint("No OCCT solid to export (rebuild features or import STEP first)");
       return;
@@ -3397,7 +3413,7 @@ export function Viewport3D() {
       new Blob([step], { type: "application/step" }),
       `${fileStem}.step`,
     );
-    setHint("STEP exported");
+    setHint(`STEP exported · ${via}`);
   };
 
   const exportGlb = async () => {
@@ -3472,7 +3488,20 @@ export function Viewport3D() {
     setHint(`Importing STEP ${file.name}…`);
     try {
       const buf = await file.arrayBuffer();
-      const result = await importStepToMesh(buf);
+      let engineTag = "OCCT";
+      let result = null as Awaited<ReturnType<typeof importStepToMesh>>;
+      if (shouldRouteToRust3d(kernel3dBackend)) {
+        const stepText = new TextDecoder().decode(buf);
+        const rust = await importStepPreferRust(
+          createRebuildKernelCtx("rust-3d"),
+          stepText,
+        );
+        if (rust) {
+          result = { mesh: rust.mesh, shape: rust.shape };
+          engineTag = "Rust 3D";
+        }
+      }
+      if (!result) result = await importStepToMesh(buf);
       if (!result) {
         setHint("STEP import failed");
         return;
@@ -3480,7 +3509,7 @@ export function Viewport3D() {
       setLastOcctShape(result.shape);
       setOcctBuffers(result.mesh);
       setHint(
-        `STEP imported · ${result.mesh.indices.length / 3} tris`,
+        `STEP imported · ${engineTag} · ${result.mesh.indices.length / 3} tris`,
       );
     } catch (err) {
       setHint(

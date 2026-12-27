@@ -1808,6 +1808,33 @@ button[data-has-sub="true"] {
   margin-left: 4px;
 }
 
+.status-bar-kernel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: #9a958c;
+  cursor: pointer;
+}
+
+.status-bar-kernel-label {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.status-bar-kernel select {
+  max-width: 11.5rem;
+  font: inherit;
+  font-size: 10px;
+  color: #c8c3b8;
+  background: #1c1b19;
+  border: 1px solid #4a4740;
+  border-radius: 2px;
+  padding: 1px 4px;
+}
+
 .status-bar .on {
   color: #9fdfb0;
 }
