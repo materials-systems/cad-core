@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Phase 6 3D kernel WASM: version, capabilities, eval(extrude), booleans,
+ * Phase 7 3D kernel WASM: version, capabilities, eval(extrude), booleans,
  * imprint, split-body, cut, STEP, fillet / chamfer / shell / thicken
  * / draft / delete-face / redundant-edge cleanup, plus NURBS loft / sweep / pipe.
  * The editor uses OCCT as the default 3D backend; `"rust-3d"` is an
@@ -84,14 +84,14 @@ function checkModel(model: unknown) {
   return asRecord(kernel3d_eval({ op: "geometry_check", args: { model } }));
 }
 
-describe("cad-kernel-3d WASM (Phase 6)", () => {
-  it("reports api version 6", () => {
+describe("cad-kernel-3d WASM (Phase 7)", () => {
+  it("reports api version 7", () => {
     const v = asRecord(kernel3d_version());
-    expect(v.api).toBe(6);
+    expect(v.api).toBe(7);
     expect(v.crate).toBe("0.1.0");
   });
 
-  it("lists Phase 6 NURBS ops", () => {
+  it("lists Phase 7 heal and assembly ops", () => {
     const caps = kernel3d_capabilities() as string[];
     for (const op of [
       "extrude",
@@ -137,6 +137,11 @@ describe("cad-kernel-3d WASM (Phase 6)", () => {
       "continuity",
       "project_curve",
       "nurbs",
+      "heal_body",
+      "create_assembly",
+      "add_instance",
+      "flatten_assembly",
+      "tessellate_assembly",
     ]) {
       expect(caps).toContain(op);
     }
@@ -552,5 +557,104 @@ describe("cad-kernel-3d WASM (Phase 6)", () => {
     expect(check.watertight).toBe(true);
     const expectVol = Math.PI * 100 * 20;
     expect(Math.abs(Number(check.volume) - expectVol) / expectVol).toBeLessThan(0.08);
+  });
+
+  it("heals a model via heal_body and returns a report", () => {
+    const box = extrudeBox();
+    const resp = asRecord(
+      kernel3d_eval({
+        op: "heal_body",
+        args: { model: box.model },
+      }),
+    );
+    expect(resp.model).toBeTruthy();
+    expect(resp.report).toBeTruthy();
+    const check = checkModel(resp.model);
+    expect(check.watertight).toBe(true);
+    expect(check.volume).toBeCloseTo(48_000, 3);
+  });
+
+  it("creates an assembly of two instances without copying B-Rep", () => {
+    const box = extrudeBox();
+    const nverts = listOf(asRecord(box.model).vertices).length;
+    const created = asRecord(
+      kernel3d_eval({
+        op: "create_assembly",
+        args: { model: box.model, name: "root" },
+      }),
+    );
+    const aid = created.assembly_id;
+    const instA = asRecord(
+      kernel3d_eval({
+        op: "add_instance",
+        args: {
+          model: created.model,
+          assembly_id: aid,
+          name: "a",
+          target: { kind: "body", id: 0 },
+          transform: {
+            matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+          },
+        },
+      }),
+    );
+    const instB = asRecord(
+      kernel3d_eval({
+        op: "add_instance",
+        args: {
+          model: instA.model,
+          assembly_id: aid,
+          name: "b",
+          target: { kind: "body", id: 0 },
+          transform: {
+            matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 80, 0, 0, 1],
+          },
+        },
+      }),
+    );
+    expect(listOf(asRecord(instB.model).vertices).length).toBe(nverts);
+    const mass = asRecord(
+      kernel3d_eval({
+        op: "assembly_mass_properties",
+        args: { model: instB.model, assembly_id: aid },
+      }),
+    );
+    expect(Number(mass.volume)).toBeCloseTo(96_000, 3);
+    const mesh = asRecord(
+      kernel3d_eval({
+        op: "tessellate_assembly",
+        args: { model: instB.model, assembly_id: aid },
+      }),
+    );
+    const groups = listOf(asRecord(mesh.mesh).face_groups);
+    expect(groups.length).toBeGreaterThan(6);
+  });
+
+  it("rejects a cyclic assembly reference", () => {
+    const box = extrudeBox();
+    const created = asRecord(
+      kernel3d_eval({
+        op: "create_assembly",
+        args: { model: box.model, name: "loop" },
+      }),
+    );
+    let caught: Record<string, unknown> | undefined;
+    try {
+      kernel3d_eval({
+        op: "add_instance",
+        args: {
+          model: created.model,
+          assembly_id: created.assembly_id,
+          name: "self",
+          target: { kind: "assembly", id: created.assembly_id },
+          transform: {
+            matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+          },
+        },
+      });
+    } catch (err) {
+      caught = asRecord(err);
+    }
+    expect(caught?.code).toBe("invalid_input");
   });
 });

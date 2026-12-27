@@ -1,5 +1,71 @@
 # HANDOFF
 
+## 3D Kernel Phase 7 (this PR)
+
+### Goal
+
+Implement Phase 7 in `crates/cad-kernel-3d`: per-entity tolerances,
+explicit `heal_body`, and first-class assemblies/instances. Expose via
+the existing WASM boundary (`crates/cad-kernel-3d` / `wasm.rs`; there is
+no separate `cad-kernel-3d-wasm` crate) and the TS wrapper. Keep OCCT as
+the default editor 3D backend. Leave the 2D kernel untouched. Review-only;
+do not merge.
+
+### Done so far
+
+- **Per-entity tolerances** — `Vertex` / `Edge` / `Face` `tolerance` is
+  clamped to `>= MODEL_TOL_MM` (`1e-6` mm). Validator rejects smaller /
+  non-finite values (`code: "tolerance"`). STEP import and `heal_body`
+  raise (never shrink) tolerances to cover vertex–curve gaps and merge
+  distances. Documented in `crates/cad-kernel-3d/TOLERANCES.md`.
+- **`heal_body(model, HealOptions) -> (BodyId, HealReport)`** — explicit
+  only. Sews vertices and unmatched boundary edges within
+  `SEW_TOL_MM` (default `1e-3` mm), drops sliver faces and zero-length
+  edges, flips inverted shells to positive volume, returns a structured
+  report. Modelling ops never heal silently.
+- **STEP import** — `StepImportOptions { heal: bool }` (default `false`).
+  Strict reconstruct-and-validate is unchanged; `heal: true` runs
+  `heal_body` after reconstruct.
+- **Assemblies / instances** — `Assembly` / `Instance` on `Model`.
+  `Instance` references `BodyId | AssemblyId` plus `Transform3` and
+  provenance. Create / add / remove / transform; linear and circular
+  instance patterns; `flatten_assembly`; mass properties and bbox without
+  duplicating B-Rep; tessellation with instance transforms + `instance_id`.
+  Cyclic graphs are `KernelError::InvalidInput`.
+- **WASM** — `API_VERSION = 7`. New `kernel3d_eval` ops: `heal_body`,
+  `create_assembly`, `add_instance`, `remove_instance`,
+  `transform_instance`, `linear_pattern_instances`,
+  `circular_pattern_instances`, `flatten_assembly`,
+  `assembly_mass_properties`, `assembly_bbox`, `tessellate_assembly`.
+  Editor still defaults to OCCT.
+
+### Files that matter
+
+- `crates/cad-kernel-3d/src/{topo,validate,api,lib,wasm,mesh}.rs`
+- `crates/cad-kernel-3d/src/ops/{shape_heal,assembly,mod,builder,boolean/assemble}.rs`
+- `crates/cad-kernel-3d/src/exchange/step/{mod,read}.rs`
+- `crates/cad-kernel-3d/{TOLERANCES,DECISIONS,README}.md`
+- `crates/cad-kernel-3d/tests/{heal,assembly,api}.rs`
+- `packages/cad-core/src/kernel3d/{backend,rust3dClient,kernel3d.test,kernel3d.editor.test}.ts`
+- `packages/cad-core/src/kernel3d/pkg/` (committed WASM)
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Live-test: import a gappy STEP with `heal: true`, then build a
+   two-instance assembly of a box and confirm tessellation instance ids
+   in the rust-3d experimental backend.
+2. STEP product-structure (`NEXT_ASSEMBLY_USAGE_OCCURRENCE`) → kernel
+   `Assembly` / `Instance` instead of a warning-only skip.
+
+### Open questions
+
+- Should `flatten_assembly` of overlapping instances boolean-union them
+  (today: compound append, volumes add even if they intersect)?
+- Promote a fully sewn sheet to a solid always (today: yes, when every
+  coedge has a mate), or keep it a closed sheet unless the source was a
+  solid?
+
 ## Editor Rust 3D backend slot (this PR)
 
 ### Goal

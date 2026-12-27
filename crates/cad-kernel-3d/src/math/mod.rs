@@ -18,6 +18,14 @@ pub const MODEL_TOL_MM: f64 = 1e-6;
 /// Angular tolerance, radians, for parallel / perpendicular tests.
 pub const ANGLE_TOL_RAD: f64 = 1e-9;
 
+/// Default sewing tolerance for explicit [`crate::ops::heal_body`], millimetres.
+/// Vertices and unmatched boundary edges closer than this are merged.
+/// Never used as a silent snap during modelling ops.
+pub const SEW_TOL_MM: f64 = 1e-3;
+
+/// Default sliver-face area threshold for [`crate::ops::heal_body`], mm².
+pub const SLIVER_AREA_MM2: f64 = 1e-8;
+
 pub fn nearly_equal(a: f64, b: f64, tol: f64) -> bool {
     (a - b).abs() <= tol
 }

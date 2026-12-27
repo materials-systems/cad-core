@@ -2,12 +2,10 @@
 
 3D CAD geometry kernel for cad-core (Apache-2.0), compiled to WASM.
 
-Phase 6: NURBS curves/surfaces, loft/sweep/pipe, Coons patch / bridge /
-extend / untrim / CV edits / continuity / project_curve, and STEP
-`B_SPLINE_*` / `RATIONAL_B_SPLINE_*` I/O on top of Phase 0–5 analytic
-B-Rep, booleans, fillets/shells, and STEP. General NURBS–NURBS
-intersection is structured `Unsupported`. Entity mapping:
-`docs/step-mapping.md`.
+Phase 7: explicit `heal_body`, per-entity tolerances, and assemblies /
+instances on top of Phase 0–6 (NURBS, loft/sweep/pipe, analytic B-Rep,
+booleans, fillets/shells, STEP). General NURBS–NURBS intersection is
+structured `Unsupported`. Entity mapping: `docs/step-mapping.md`.
 
 See `TOLERANCES.md` and `DECISIONS.md`.
 

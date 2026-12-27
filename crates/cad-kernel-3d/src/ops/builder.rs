@@ -84,7 +84,7 @@ impl ModelBuilder {
             end,
             t_start: ts,
             t_end: te,
-            tolerance: default_tolerance(),
+            tolerance: crate::topo::clamp_tolerance(default_tolerance()),
             provenance: prov,
             stable_id,
         });
@@ -116,11 +116,15 @@ impl ModelBuilder {
     }
 
     pub fn add_vertex(&mut self, p: Point3, prov: Provenance) -> VertexId {
+        self.add_vertex_tol(p, prov, default_tolerance())
+    }
+
+    pub fn add_vertex_tol(&mut self, p: Point3, prov: Provenance, tolerance: f64) -> VertexId {
         let id = VertexId(self.model.vertices.len() as u32);
         let stable_id = prov.vertex_id();
         self.model.vertices.push(Vertex {
             point: [p.x, p.y, p.z],
-            tolerance: default_tolerance(),
+            tolerance: crate::topo::clamp_tolerance(tolerance),
             provenance: prov,
             stable_id,
         });
@@ -205,7 +209,7 @@ impl ModelBuilder {
             end,
             t_start: ts,
             t_end: te,
-            tolerance: default_tolerance(),
+            tolerance: crate::topo::clamp_tolerance(default_tolerance()),
             provenance: prov,
             stable_id,
         });
@@ -225,7 +229,7 @@ impl ModelBuilder {
             surface: Some(sid),
             reversed: false,
             loops: Vec::new(),
-            tolerance: default_tolerance(),
+            tolerance: crate::topo::clamp_tolerance(default_tolerance()),
             provenance: prov,
             stable_id,
         });

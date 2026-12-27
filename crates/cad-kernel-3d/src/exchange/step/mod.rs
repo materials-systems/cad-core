@@ -34,6 +34,15 @@ pub struct StepImport {
     pub warnings: Vec<StepIssue>,
 }
 
+/// Options for [`import_step_with_options`]. Defaults preserve strict
+/// reconstruct-and-validate behaviour (`heal: false`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StepImportOptions {
+    /// Run [`crate::ops::heal_body`] after reconstruct. Default `false`.
+    pub heal: bool,
+}
+
 /// Write a millimetre AP214 `MANIFOLD_SOLID_BREP` (and sheet `OPEN_SHELL`
 /// models) STEP file. `name` fills empty body names (default `Solid` / `Sheet`).
 pub fn export_step(model: &Model, name: Option<&str>) -> Result<String, KernelError> {
@@ -41,6 +50,16 @@ pub fn export_step(model: &Model, name: Option<&str>) -> Result<String, KernelEr
 }
 
 /// Parse ISO 10303-21 and reconstruct analytic B-Rep solids/sheets.
+/// Strict: no healing (`StepImportOptions::default()`).
 pub fn import_step(text: &str) -> Result<StepImport, KernelError> {
-    import_step_file(text)
+    import_step_with_options(text, &StepImportOptions::default())
+}
+
+/// Parse ISO 10303-21. When `opts.heal` is true, run explicit `heal_body`
+/// after reconstruct (still never a silent repair of modelling ops).
+pub fn import_step_with_options(
+    text: &str,
+    opts: &StepImportOptions,
+) -> Result<StepImport, KernelError> {
+    import_step_file(text, opts)
 }

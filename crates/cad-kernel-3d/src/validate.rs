@@ -1,7 +1,8 @@
-//! B-rep validator: structural ids, loop cycles, mate reciprocity, and
-//! (for solids) coplanar faces.
+//! B-rep validator: structural ids, loop cycles, mate reciprocity,
+//! per-entity tolerances, and assembly instance graphs.
 
-use crate::topo::{CoedgeId, LoopId, Model};
+use crate::math::MODEL_TOL_MM;
+use crate::topo::{AssemblyId, CoedgeId, InstanceTarget, LoopId, Model};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ValidationError {
@@ -37,7 +38,11 @@ pub fn validate(model: &Model) -> ValidationReport {
     let nso = model.solids.len();
     let nsheet = model.sheets.len();
 
+    for (i, v) in model.vertices.iter().enumerate() {
+        check_tolerance("vertex", i, v.tolerance, &mut errors);
+    }
     for (i, e) in model.edges.iter().enumerate() {
+        check_tolerance("edge", i, e.tolerance, &mut errors);
         if e.start.0 as usize >= nv {
             errors.push(ValidationReport::err(
                 "dangling_id",
@@ -117,6 +122,7 @@ pub fn validate(model: &Model) -> ValidationReport {
     }
 
     for (i, face) in model.faces.iter().enumerate() {
+        check_tolerance("face", i, face.tolerance, &mut errors);
         if face.loops.is_empty() {
             errors.push(ValidationReport::err(
                 "degenerate",
@@ -209,6 +215,45 @@ pub fn validate(model: &Model) -> ValidationReport {
         }
     }
 
+    let nasm = model.assemblies.len();
+    let ninst = model.instances.len();
+    for (i, inst) in model.instances.iter().enumerate() {
+        match inst.target {
+            InstanceTarget::Body { id } => {
+                if id.0 as usize >= model.bodies.len() {
+                    errors.push(ValidationReport::err(
+                        "dangling_id",
+                        format!("instance {i} body {} missing", id.0),
+                    ));
+                }
+            }
+            InstanceTarget::Assembly { id } => {
+                if id.0 as usize >= nasm {
+                    errors.push(ValidationReport::err(
+                        "dangling_id",
+                        format!("instance {i} assembly {} missing", id.0),
+                    ));
+                }
+            }
+        }
+    }
+    for (i, asm) in model.assemblies.iter().enumerate() {
+        for iid in &asm.instances {
+            if iid.0 as usize >= ninst {
+                errors.push(ValidationReport::err(
+                    "dangling_id",
+                    format!("assembly {i} instance {} missing", iid.0),
+                ));
+            }
+        }
+    }
+    if assembly_has_cycle(model) {
+        errors.push(ValidationReport::err(
+            "cycle",
+            "assembly instance graph contains a cycle",
+        ));
+    }
+
     // Closed shells should have a mate on every coedge.
     for (i, shell) in model.shells.iter().enumerate() {
         if !shell.closed {
@@ -248,6 +293,54 @@ pub fn validate(model: &Model) -> ValidationReport {
         ok: errors.is_empty(),
         errors,
     }
+}
+
+fn check_tolerance(kind: &str, i: usize, t: f64, errors: &mut Vec<ValidationError>) {
+    if !t.is_finite() {
+        errors.push(ValidationReport::err(
+            "tolerance",
+            format!("{kind} {i} tolerance is not finite"),
+        ));
+    } else if t < MODEL_TOL_MM {
+        errors.push(ValidationReport::err(
+            "tolerance",
+            format!("{kind} {i} tolerance {t} is below MODEL_TOL_MM ({MODEL_TOL_MM})"),
+        ));
+    }
+}
+
+fn assembly_has_cycle(model: &Model) -> bool {
+    let n = model.assemblies.len();
+    if n == 0 {
+        return false;
+    }
+    for start in 0..n {
+        let mut stack = vec![start];
+        let mut seen = vec![false; n];
+        seen[start] = true;
+        while let Some(cur) = stack.pop() {
+            for iid in &model.assemblies[cur].instances {
+                let Some(inst) = model.instances.get(iid.0 as usize) else {
+                    continue;
+                };
+                let InstanceTarget::Assembly { id: AssemblyId(child) } = inst.target else {
+                    continue;
+                };
+                let child = child as usize;
+                if child >= n {
+                    continue;
+                }
+                if child == start {
+                    return true;
+                }
+                if !seen[child] {
+                    seen[child] = true;
+                    stack.push(child);
+                }
+            }
+        }
+    }
+    false
 }
 
 fn check_loop_cycle(model: &Model, loop_id: LoopId, first: CoedgeId) -> Option<String> {
@@ -325,6 +418,21 @@ mod tests {
         let r = validate(&m);
         assert!(!r.ok);
         assert!(r.errors.iter().any(|e| e.code == "dangling_id"));
+    }
+
+    #[test]
+    fn vertex_tolerance_below_model_is_invalid() {
+        let mut m = Model::new();
+        let p = dummy_prov();
+        m.vertices.push(Vertex {
+            point: [0.0, 0.0, 0.0],
+            tolerance: 1e-12,
+            provenance: p,
+            stable_id: crate::provenance::EntityId("v:a".into()),
+        });
+        let r = validate(&m);
+        assert!(!r.ok);
+        assert!(r.errors.iter().any(|e| e.code == "tolerance"));
     }
 
     #[test]

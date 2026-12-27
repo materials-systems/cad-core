@@ -5,7 +5,7 @@ use std::f64::consts::TAU;
 
 use crate::api::KernelError;
 use crate::exchange::step::parse::{parse_step, Entity, SimpleEntity, Value};
-use crate::exchange::step::{StepImport, StepIssue};
+use crate::exchange::step::{StepImport, StepImportOptions, StepIssue};
 use crate::geom::{CurveRec, SurfaceRec};
 use crate::math::{Frame, Point3, Vec3, MODEL_TOL_MM};
 use crate::ops::builder::{ensure_positive_volume, ModelBuilder};
@@ -62,7 +62,7 @@ const PMI_TYPES: &[&str] = &[
     "APPLIED_NAME_ASSIGNMENT",
 ];
 
-pub fn import_step_file(text: &str) -> Result<StepImport, KernelError> {
+pub fn import_step_file(text: &str, opts: &StepImportOptions) -> Result<StepImport, KernelError> {
     if text.trim().is_empty() {
         return Err(KernelError::invalid_input("STEP import: empty file"));
     }
@@ -156,6 +156,28 @@ pub fn import_step_file(text: &str) -> Result<StepImport, KernelError> {
     }
     if !model.solids.is_empty() {
         ensure_positive_volume(&mut model)?;
+    }
+    crate::topo::clamp_model_tolerances(&mut model);
+    crate::ops::raise_entity_tolerances(&mut model);
+    if opts.heal {
+        let (body_id, report) =
+            crate::ops::heal_body(&mut model, crate::ops::HealOptions::default())?;
+        let _ = body_id;
+        if !report.is_empty() {
+            ctx.warnings.push(StepIssue {
+                code: "healed".into(),
+                message: format!(
+                    "heal_body: {} vertices merged, {} edges sewn, {} faces flipped, {} slivers removed, {} degenerate edges removed, {} open boundaries remain",
+                    report.vertices_merged.len(),
+                    report.edges_sewn.len(),
+                    report.orientations_flipped.len(),
+                    report.small_faces_removed.len(),
+                    report.degenerate_edges_removed.len(),
+                    report.remaining_open_boundaries.len()
+                ),
+                entities: Vec::new(),
+            });
+        }
     }
     let report = crate::validate::validate(&model);
     if !report.ok {
@@ -1046,7 +1068,7 @@ fn scan_warnings(ents: &BTreeMap<i64, Entity>) -> Vec<StepIssue> {
     if !assembly.is_empty() {
         out.push(StepIssue {
             code: "assembly".into(),
-            message: "STEP assemblies are not expanded in Phase 4; B-Rep parts are imported in place coordinates".into(),
+            message: "STEP product-structure assemblies are warnings; use kernel Assembly/Instance (Phase 7) after import".into(),
             entities: assembly,
         });
     }

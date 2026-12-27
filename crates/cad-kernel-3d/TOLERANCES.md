@@ -36,8 +36,29 @@ Do not use the linear model tolerance for angles.
 ## Entity tolerance
 
 Each vertex, edge and face may carry its own `tolerance`, never smaller
-than `MODEL_TOL_MM`. Phase 0 stores the field (default `MODEL_TOL_MM`).
-Imported or healed geometry (later phases) may raise per-entity values.
+than `MODEL_TOL_MM`. `topo::clamp_tolerance` / `clamp_model_tolerances`
+enforce this. The validator rejects non-finite values and any tolerance
+below `MODEL_TOL_MM` (`code: "tolerance"`).
+
+| Name | Value | Use |
+|---|---|---|
+| default (`default_tolerance`) | `MODEL_TOL_MM` | Native construction (`ModelBuilder`). |
+| raised (import) | `max(entity, vertex–curve gap, MODEL_TOL_MM)` | STEP import measures start/end vertex distance to the stored curve and raises vertex, edge, and incident-face tolerances to cover it. |
+| raised (heal) | `max(entity, cluster span, sew distance)` | `heal_body` merged vertices / sewn edges take the max of the cluster. |
+
+Never shrink a stored tolerance. Healing and STEP import only raise.
+
+## Sewing (explicit heal only)
+
+| Name | Value | Use |
+|---|---|---|
+| `SEW_TOL_MM` | `1e-3` mm | Default `HealOptions.sew_tolerance`. Vertices and unmatched boundary edges closer than this are merged by `heal_body`. |
+| `SLIVER_AREA_MM2` | `1e-8` mm² | Default `HealOptions.min_face_area`. Faces below this area are removed. |
+| min edge length | `MODEL_TOL_MM` | Default `HealOptions.min_edge_length`. Zero-length (non-closed) edges are dropped. |
+
+Sewing is **never** a hidden side effect of extrude / boolean / transform.
+Call `heal_body` (or `StepImportOptions.heal = true`) explicitly. The
+sewing tolerance itself is clamped to `>= MODEL_TOL_MM`.
 
 ## Chord tessellation tolerance
 
@@ -81,8 +102,9 @@ an operation, never as a hidden global side effect.
 ## Failure over repair
 
 If an operation cannot produce a valid solid, it returns `KernelError`.
-Healing is a separate, explicit operation in a later phase. No partial or
-“best effort” solid without saying so.
+Healing is a separate, explicit operation (`heal_body`). No partial or
+“best effort” solid without a [`HealReport`]. STEP import defaults to
+`heal: false` so strict reconstruct-and-validate behaviour is preserved.
 
 ## Determinism
 
