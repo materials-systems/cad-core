@@ -24,6 +24,7 @@ import type {
   SketchPlaneId,
   SweepFeature,
   ThickenFeature,
+  TransformFeature,
   PlaneFrameJson,
 } from "./types";
 import { pruneBodyMaterials } from "./materials";
@@ -474,6 +475,31 @@ export function createImprintFeature(
   };
 }
 
+export function createTransformFeature(
+  sourceFeatureId: string,
+  translationMm: { x: number; y: number; z: number },
+  opts?: {
+    rotationDeg?: { x: number; y: number; z: number };
+    pivotMm?: { x: number; y: number; z: number };
+    name?: string;
+  },
+): TransformFeature {
+  const hasRot =
+    opts?.rotationDeg &&
+    (Math.abs(opts.rotationDeg.x) > 1e-12 ||
+      Math.abs(opts.rotationDeg.y) > 1e-12 ||
+      Math.abs(opts.rotationDeg.z) > 1e-12);
+  return {
+    id: newId("feat"),
+    kind: "transform",
+    name: opts?.name ?? (hasRot ? "Rotate" : "Move"),
+    sourceFeatureId,
+    translationMm: { ...translationMm },
+    rotationDeg: opts?.rotationDeg ? { ...opts.rotationDeg } : undefined,
+    pivotMm: opts?.pivotMm ? { ...opts.pivotMm } : undefined,
+  };
+}
+
 export function createSurfaceFeature(
   mode: SurfaceFeature["mode"],
   opts: {
@@ -559,7 +585,8 @@ export function removeFeature(
         f.kind === "hole" ||
         f.kind === "faceOffset" ||
         f.kind === "edgeMove" ||
-        f.kind === "imprint") &&
+        f.kind === "imprint" ||
+        f.kind === "transform") &&
       f.sourceFeatureId === id
     ) {
       delete features[fid];
@@ -633,7 +660,8 @@ export function featureParentId(
     f.kind === "hole" ||
     f.kind === "faceOffset" ||
     f.kind === "edgeMove" ||
-    f.kind === "imprint"
+    f.kind === "imprint" ||
+    f.kind === "transform"
   ) {
     return f.sourceFeatureId;
   }
@@ -759,6 +787,19 @@ export function featureLabel(f: CadFeature): string {
     return `${f.name ?? "Edge move"} (${f.deltaXMm},${f.deltaYMm},${f.deltaZMm})`;
   if (f.kind === "imprint")
     return `${f.name ?? "Imprint"} ${f.distanceMm} mm`;
+  if (f.kind === "transform") {
+    const t = f.translationMm;
+    const r = f.rotationDeg;
+    if (r && (r.x || r.y || r.z)) {
+      const axis = Math.abs(r.x) >= Math.abs(r.y) && Math.abs(r.x) >= Math.abs(r.z)
+        ? `X ${r.x}°`
+        : Math.abs(r.y) >= Math.abs(r.z)
+          ? `Y ${r.y}°`
+          : `Z ${r.z}°`;
+      return `${f.name ?? "Rotate"} ${axis}`;
+    }
+    return `${f.name ?? "Move"} (${t.x},${t.y},${t.z})`;
+  }
   if (f.kind === "surface") {
     const t = f.thicknessMm;
     const thick =
@@ -787,7 +828,8 @@ export function isSolidFeature(f: CadFeature): boolean {
     f.kind === "faceOffset" ||
     f.kind === "edgeMove" ||
     f.kind === "imprint" ||
-    f.kind === "surface"
+    f.kind === "surface" ||
+    f.kind === "transform"
   );
 }
 
@@ -827,7 +869,8 @@ export function listTerminalSolidIds(
       f.kind === "hole" ||
       f.kind === "faceOffset" ||
       f.kind === "edgeMove" ||
-      f.kind === "imprint"
+      f.kind === "imprint" ||
+      f.kind === "transform"
     ) {
       consumed.add(f.sourceFeatureId);
     }
