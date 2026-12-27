@@ -21,7 +21,10 @@ pub use exchange::{
 };
 pub use geom::{Curve2, Curve3, Frame, Point2, Point3, Surface, Vec2, Vec3};
 pub use math::{Mat4, ANGLE_TOL_RAD, MODEL_TOL_MM, SEW_TOL_MM, SLIVER_AREA_MM2};
-pub use mesh::{tessellate, MeshBuffers, TessellateOptions};
+pub use mesh::{
+    mesh_manifold, mesh_manifold_from_buffers, tessellate, MeshBuffers, MeshManifoldReport,
+    TessellateOptions,
+};
 pub use ops::{
     add_instance, assembly_bbox, assembly_mass_properties, boolean_models, boolean_models_opts,
     bridge_from_input, chamfer, circular_pattern, circular_pattern_instances,

@@ -69,7 +69,7 @@ pub(crate) fn is_aabb_box(model: &Model) -> Option<Aabb> {
 }
 
 fn unique_sorted(mut v: Vec<f64>) -> Vec<f64> {
-    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    v.sort_by(f64::total_cmp);
     let mut out = Vec::new();
     for x in v {
         if out
@@ -432,7 +432,7 @@ fn boolean_prisms(
     let azhi = az0.max(az1);
 
     let mut zs = vec![azlo, azhi, bzlo, bzhi];
-    zs.sort_by(|x, y| x.partial_cmp(y).unwrap());
+    zs.sort_by(f64::total_cmp);
     zs.dedup_by(|x, y| (*x - *y).abs() <= MODEL_TOL_MM);
     let mut acc: Option<Model> = None;
     let mut slab_i = 0usize;

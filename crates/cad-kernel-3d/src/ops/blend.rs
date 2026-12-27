@@ -38,16 +38,20 @@ pub fn detect_triple_corner(
     if eids.len() != 3 {
         return Ok(None);
     }
-    let pts: Vec<(Point3, Point3)> = eids
-        .iter()
-        .map(|(_, eid)| {
-            let e = &model.edges[eid.0 as usize];
-            (
-                model.vertex_point(e.start).unwrap(),
-                model.vertex_point(e.end).unwrap(),
-            )
-        })
-        .collect();
+    let mut pts: Vec<(Point3, Point3)> = Vec::with_capacity(eids.len());
+    for (_, eid) in eids {
+        let e = model
+            .edges
+            .get(eid.0 as usize)
+            .ok_or_else(|| KernelError::invalid_input(format!("missing edge {}", eid.0)))?;
+        let a = model
+            .vertex_point(e.start)
+            .ok_or_else(|| KernelError::invalid_input("missing edge start vertex"))?;
+        let b = model
+            .vertex_point(e.end)
+            .ok_or_else(|| KernelError::invalid_input("missing edge end vertex"))?;
+        pts.push((a, b));
+    }
     let mut shared: Option<Point3> = None;
     for (i, (a0, a1)) in pts.iter().enumerate() {
         for (b0, b1) in pts.iter().skip(i + 1) {

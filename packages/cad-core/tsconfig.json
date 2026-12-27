@@ -23,6 +23,8 @@
     "src/kernel3d/pkg/**",
     "src/kernel3d/kernel3d.test.ts",
     "src/kernel3d/kernel3d.editor.test.ts",
-    "src/kernel3d/kernel3d.step.test.ts"
+    "src/kernel3d/kernel3d.step.test.ts",
+    "src/kernel3d/diffFuzz.test.ts",
+    "src/kernel3d/diffFuzz/**"
   ]
 }

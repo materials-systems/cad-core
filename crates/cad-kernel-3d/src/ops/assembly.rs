@@ -306,7 +306,7 @@ pub fn flatten_assembly(model: &Model, assembly_id: AssemblyId) -> Result<Model,
             Some(acc) => append_model(&acc, &moved)?,
         });
     }
-    Ok(out.unwrap())
+    out.ok_or_else(|| KernelError::invalid_input("assembly has no body instances"))
 }
 
 pub fn assembly_mass_properties(

@@ -13,6 +13,12 @@ See `TOLERANCES.md` and `DECISIONS.md`.
 ```sh
 cargo test -p cad-geom-curves -p cad-kernel-3d
 cargo test -p cad-kernel
+cargo test -p cad-kernel-3d --test diff_fuzz --test step_stress
 cargo build -p cad-geom-curves --target wasm32-unknown-unknown
 pnpm build:wasm3d
+pnpm test:diff-fuzz   # Rust 3D vs OCCT scoreboard (seed-reproducible)
 ```
+
+Parity scoreboard: `docs/rust-3d-parity-scoreboard.md`. Re-run with
+`DIFF_FUZZ_SEED=<u64> pnpm test:diff-fuzz`. OCCT stays the default editor
+backend.

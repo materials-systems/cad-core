@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Repeatable Rust 3D vs OCCT differential fuzzing and STEP stress suite
+  (`pnpm test:diff-fuzz`, seed-reproducible). Scoreboard:
+  `docs/rust-3d-parity-scoreboard.md`. OCCT stays the default 3D backend.
+
 ## 0.1.0
 
 First npm release.

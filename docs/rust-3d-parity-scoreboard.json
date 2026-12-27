@@ -1,0 +1,74 @@
+{
+  "seed": 20261227,
+  "apiVersion": 8,
+  "generatedAt": "2026-12-27T13:03:20.848Z",
+  "families": [
+    {
+      "family": "primitives_booleans",
+      "total": 12,
+      "pass": 12,
+      "gap": 0,
+      "fail": 0,
+      "passRate": 1
+    },
+    {
+      "family": "fillets_chamfers",
+      "total": 10,
+      "pass": 9,
+      "gap": 1,
+      "fail": 0,
+      "passRate": 1
+    },
+    {
+      "family": "shell_thicken_offset_draft",
+      "total": 6,
+      "pass": 4,
+      "gap": 2,
+      "fail": 0,
+      "passRate": 1
+    },
+    {
+      "family": "nurbs_loft_sweep_pipe",
+      "total": 9,
+      "pass": 9,
+      "gap": 0,
+      "fail": 0,
+      "passRate": 1
+    },
+    {
+      "family": "step_stress",
+      "total": 9,
+      "pass": 9,
+      "gap": 0,
+      "fail": 0,
+      "passRate": 1
+    }
+  ],
+  "totals": {
+    "family": "all",
+    "total": 46,
+    "pass": 43,
+    "gap": 3,
+    "fail": 0,
+    "passRate": 1
+  },
+  "knownGaps": [
+    {
+      "id": "fillet-two-corner-unsupported",
+      "family": "fillets_chamfers",
+      "reason": "Rust 3D Unsupported; OCCT succeeded (multi-edge corner blends are not implemented in this kernel version)"
+    },
+    {
+      "id": "thicken-deleted-top-4",
+      "family": "shell_thicken_offset_draft",
+      "reason": "Rust 3D Unsupported; OCCT succeeded (thicken of non-coplanar sheet faces is not implemented)"
+    },
+    {
+      "id": "offset-solid-2",
+      "family": "shell_thicken_offset_draft",
+      "reason": "API mismatch (Rust offset vs OCCT whole-solid offset): volume rel err 21.88% (rust 52800.000 vs occt 67584.000)"
+    }
+  ],
+  "failures": [],
+  "rerun": "DIFF_FUZZ_SEED=20261227 pnpm test:diff-fuzz"
+}

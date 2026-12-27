@@ -63,7 +63,8 @@
     "test:surface": "tsx src/kernel/occtSurface.selftest.ts",
     "test:nurbs": "tsx src/kernel/occtNurbs.selftest.ts",
     "test:fill": "tsx src/kernel/occtFill.selftest.ts",
-    "test:direct-edit-robustness": "tsx src/kernel/occtDirectEditRobustness.selftest.ts"
+    "test:direct-edit-robustness": "tsx src/kernel/occtDirectEditRobustness.selftest.ts",
+    "test:diff-fuzz": "WRITE_SCOREBOARD=1 tsx src/kernel3d/diffFuzz/run.ts"
   },
   "peerDependencies": {
     "react": "^19.3.1",
