@@ -154,6 +154,28 @@ export {
   type DrawingCheckResult,
 } from "./domain/checks";
 export {
+  ANSI_FORMATS,
+  ISO_A_FORMATS,
+  generateDrawingSheet,
+  generateDrawingSheetFromDocument,
+  generatorTitleBlockCells,
+  titleBlockCellsOverlap,
+  type DrawingSheet,
+  type GenerateDrawingSheetInput,
+  type SheetFormatId,
+  type SheetStrokeLayer,
+  type SheetTitleMeta,
+  type SheetViewInput,
+} from "./domain/sheetGenerator";
+export {
+  ISO_SCALES,
+  layoutSheetViews,
+  placedViewsInsideArea,
+  placedViewsOverlap,
+} from "./domain/sheetLayout";
+export { drawingSheetToSvg } from "./io/sheetGeneratorSvg";
+export { drawingSheetToDxf } from "./io/sheetGeneratorDxf";
+export {
   DEFAULT_KERNEL_3D_BACKEND,
   KERNEL_3D_BACKENDS,
   RUST_3D_API_VERSION,

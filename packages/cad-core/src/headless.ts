@@ -75,3 +75,25 @@ export {
   type OpenDocumentResult,
 } from "./io/openDocument";
 export { documentToSvg } from "./io/svg";
+export {
+  ANSI_FORMATS,
+  ISO_A_FORMATS,
+  generateDrawingSheet,
+  generateDrawingSheetFromDocument,
+  generatorTitleBlockCells,
+  titleBlockCellsOverlap,
+  type DrawingSheet,
+  type GenerateDrawingSheetInput,
+  type SheetFormatId,
+  type SheetStrokeLayer,
+  type SheetTitleMeta,
+  type SheetViewInput,
+} from "./domain/sheetGenerator";
+export {
+  ISO_SCALES,
+  layoutSheetViews,
+  placedViewsInsideArea,
+  placedViewsOverlap,
+} from "./domain/sheetLayout";
+export { drawingSheetToSvg } from "./io/sheetGeneratorSvg";
+export { drawingSheetToDxf } from "./io/sheetGeneratorDxf";

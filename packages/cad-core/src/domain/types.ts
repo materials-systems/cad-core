@@ -302,9 +302,22 @@ export type CadEntity =
   | TextEntity
   | SplineEntity;
 
-export type SheetSize = "A4" | "A3" | "A2" | "A1" | "Letter" | "Legal";
+export type SheetSize =
+  | "A4"
+  | "A3"
+  | "A2"
+  | "A1"
+  | "A0"
+  | "Letter"
+  | "Legal"
+  | "ANSI_A"
+  | "ANSI_B"
+  | "ANSI_C"
+  | "ANSI_D";
 export type SheetMode = "infinite" | "document";
 export type SheetOrientation = "portrait" | "landscape";
+/** Orthographic projection method (ISO 128 / ASME Y14.3). */
+export type ProjectionAngle = "first" | "third";
 
 /** Title-block layout. Existing documents default to DIN 6771-1. */
 export type TitleBlockStyle = "din6771" | "iso7200";
@@ -404,6 +417,11 @@ export type SheetSettings = {
    * of solids in a standard sheet layout.
    */
   multiview?: boolean;
+  /**
+   * First- or third-angle projection for multiview / generated sheets.
+   * Missing on old saves → third angle.
+   */
+  projection?: ProjectionAngle;
 };
 
 export const STROKE_WIDTH_PRESETS_MM = [0.25, 0.5, 0.75, 1] as const;
@@ -459,17 +477,29 @@ export const DEFAULT_SHEET = (): SheetSettings => ({
   sheetFrame: "none",
   sheetFrameGrid: true,
   sheetFrameTrimMarks: false,
+  projection: "third",
 });
 
-/** Sheet sizes in mm (portrait). */
+/**
+ * Sheet sizes in mm (portrait).
+ * ISO A-series: https://en.wikipedia.org/wiki/ISO_216
+ * ANSI/ASME Y14.1 inch sizes converted at 25.4 mm/in:
+ * https://en.wikipedia.org/wiki/Paper_size#ANSI_paper_sizes
+ * ANSI_A matches Letter; Legal is a US office size (not an ANSI drawing size).
+ */
 export const SHEET_SIZE_MM: Record<SheetSize, { width: number; height: number }> =
   {
     A4: { width: 210, height: 297 },
     A3: { width: 297, height: 420 },
     A2: { width: 420, height: 594 },
     A1: { width: 594, height: 841 },
+    A0: { width: 841, height: 1189 },
     Letter: { width: 215.9, height: 279.4 },
     Legal: { width: 215.9, height: 355.6 },
+    ANSI_A: { width: 215.9, height: 279.4 },
+    ANSI_B: { width: 279.4, height: 431.8 },
+    ANSI_C: { width: 431.8, height: 558.8 },
+    ANSI_D: { width: 558.8, height: 863.6 },
   };
 
 export type CoincidentConstraint = {

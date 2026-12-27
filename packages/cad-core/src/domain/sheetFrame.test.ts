@@ -70,6 +70,13 @@ describe("ISO 5457 sheet frame", () => {
     expect(frame.every((l) => l.widthMm === ISO5457_FRAME_LINE_MM)).toBe(true);
   });
 
+  it("A0 portrait: 811×1169 mm drawing area", () => {
+    const area = iso5457DrawingArea("A0", "portrait");
+    expect(area).toEqual({ x: 20, y: 10, w: 811, h: 1169 });
+    const geom = computeSheetFrame("A0", "portrait", "iso5457")!;
+    expect(geom.sheet).toEqual({ width: 841, height: 1189 });
+  });
+
   it("A3 landscape: 390×277 mm drawing area", () => {
     // https://isogram.design/guides/iso-5457-sheet-borders/
     const area = iso5457DrawingArea("A3", "landscape");

@@ -4,6 +4,10 @@ import {
   titleBlockSize,
 } from "./titleBlock";
 import { normalizeSheetFrameStyle } from "./sheetFrame";
+import {
+  normalizeProjectionAngle,
+  normalizeSheetSize,
+} from "./sheetFormats";
 import type {
   SheetOrientation,
   SheetSettings,
@@ -71,9 +75,13 @@ export function patchSheet(sheet: SheetSettings, patch: SheetPatch): SheetSettin
   };
   return {
     ...merged,
+    size: normalizeSheetSize(merged.size),
     titleBlockStyle: normalizeTitleBlockStyle(
       patch.titleBlockStyle ?? sheet.titleBlockStyle,
     ),
     sheetFrame: normalizeSheetFrameStyle(patch.sheetFrame ?? sheet.sheetFrame),
+    projection: normalizeProjectionAngle(
+      patch.projection ?? sheet.projection,
+    ),
   };
 }

@@ -1,5 +1,74 @@
 # HANDOFF
 
+## Step 5: 2D drafting sheet generators (this PR)
+
+### Goal
+
+Build clean, deterministic 2D drawing-sheet generators in cad-core:
+ISO A-series and ANSI formats with outer/inner borders and optional
+zone markers, a configurable title block (including first/third-angle
+projection symbol), automatic ISO-scale multi-view layout, and SVG/DXF
+export with stroke layers. Align with existing 2D drafting, dimension
+tolerances, and GD&T frames. Do not change the 3D kernel or the default
+OCCT backend. Review-only; do not merge.
+
+### Done so far
+
+- **Formats** — ISO A4–A0 and ANSI A–D (plus existing Letter/Legal) in
+  millimetres, portrait and landscape. ISO inner margins 20/10 mm;
+  ANSI 12.7 mm (0.5 in). Outer border 5 mm from the sheet edge.
+  Optional zone markers A–H / 1–8 (capped; I/O skipped).
+- **Title block** — generator block 180×35 mm, bottom-right of the inner
+  frame. Cells for title, drawing number, revision, scale, units,
+  material, author, date, owner, plus a projection-symbol cell. Cells
+  do not overlap; long values are ellipsized. DIN 6771 / ISO 7200
+  document title blocks are unchanged.
+- **Multi-view layout** — front / top / right / left / isometric.
+  Third-angle (top above, right to the right) and first-angle (top
+  below, right to the left) with shared-axis alignment. Occupied
+  bounds (geometry + dimension/GD&T pad) do not overlap. Auto scale
+  is the largest ISO 5455 scale that fits (`50:1` … `1:1` … `1:1000`).
+- **Export** — `drawingSheetToSvg` / `drawingSheetToDxf` with layers
+  `SHEET-BORDER`, `TITLE-BLOCK`, `VISIBLE`, `HIDDEN`, `CENTER`,
+  `DIMENSION`, `GDT`. Headless + package index exports.
+- **Editor** — sheet size list includes A0 and ANSI A–D; projection
+  select; document-mode multiview uses the layout engine (including
+  isometric). Existing `documentToSvg` / DIN snapshots unchanged.
+- **Tests** — format sizes, title-block cells, first/third-angle
+  placement, auto scale, non-overlapping bounds, SVG snapshot + DXF
+  layers. `cad-kernel-3d` untouched.
+
+### Files that matter
+
+- `packages/cad-core/src/domain/{sheetFormats,sheetLayout,sheetGenerator}.ts`
+- `packages/cad-core/src/io/{sheetGeneratorSvg,sheetGeneratorDxf}.ts`
+- `packages/cad-core/src/domain/{types,sheet,migrate,sheetFrame}.ts`
+- `packages/cad-core/src/{index,headless}.ts`
+- `packages/cad-core/src/ui/SheetControls.tsx`
+- `packages/cad-core/src/viewport/CadCanvas.tsx`
+- `packages/cad-core/src/viewports/meshPlanProjection.ts`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. In the demo editor: document view, A3 landscape, third-angle
+   multiview of a box; export SVG and confirm layer groups and a
+   1:1 (or 2:1) scale in the title block. Switch to first-angle and
+   confirm top drops below front.
+2. Headless: `generateDrawingSheet` with dimensions + a GD&T frame,
+   then `drawingSheetToDxf` — layers `DIMENSION` / `GDT` present;
+   re-open in a DXF viewer.
+
+### Open questions
+
+- Should the generator title block replace DIN 6771/ISO 7200 in the
+  editor canvas, or stay an export-only layout (today: export/API,
+  canvas still draws DIN/ISO)?
+- Zone counts on A0 are capped at 8 (A–H / 1–8) per the Step 5 brief;
+  ISO 5457’s 50 mm rule would give more fields. Un-cap for ISO frames?
+- Isometric is a simplified equal-foreshortening projection, not a
+  true dimetric camera match to the 3D viewport Iso button.
+
 ## Phase 7b: advanced blends, freeform offsets, wrap/unwrap (this PR)
 
 ### Goal

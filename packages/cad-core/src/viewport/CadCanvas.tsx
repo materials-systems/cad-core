@@ -32,10 +32,19 @@ import {
 } from "../ui/MeasurementCallouts";
 import { isSolidFeature, listFeatures } from "../domain/features";
 import { layerPlaneRect, layerShowsSketchPlaneRect } from "../domain/layers";
+import { GEN_TITLE_H_MM } from "../domain/sheetGenerator";
 import {
+  layoutSheetViews,
+  mapViewPoint,
+  type LayoutViewInput,
+} from "../domain/sheetLayout";
+import { normalizeSheetSize } from "../domain/sheetFormats";
+import {
+  mapPlanOverlay,
+  meshIsometricProjection,
   meshPlanProjection,
   meshXyPlanProjection,
-  placePlanOverlay,
+  planProjectionBounds,
 } from "../viewports/meshPlanProjection";
 import { rebuildFeatureSolids } from "../viewports/rebuildFeatures";
 import {
@@ -72,7 +81,6 @@ import type {
   DistanceConstraint,
   LineStyle,
   SheetSettings,
-  SketchPlaneId,
   SnapGuide,
   SnapKind,
   Vec2,
@@ -396,59 +404,74 @@ export function CadCanvas() {
       }
     }
 
-    // Multiview sheet: Top / Front / Side plan projections of solids.
+    // Multiview sheet: Front / Top / Side / isometric with auto ISO scale.
     const sheetNow = doc.sheet ?? DEFAULT_SHEET();
     if (
       sheetNow.mode === "document" &&
       sheetNow.multiview &&
       planViewMeshes.length > 0
     ) {
-      const { width: sw, height: sh } = sheetExtentMm(
-        sheetNow.size,
-        sheetNow.orientation ?? "portrait",
-      );
-      const viewSize = Math.min(sw, sh) * 0.38;
-      const gap = 10;
-      const layout: Array<{
-        plane: SketchPlaneId;
-        label: string;
-        originX: number;
-        originY: number;
-      }> = [
-        {
-          plane: "top",
-          label: "Top",
-          originX: gap,
-          originY: sh - viewSize - gap - 40,
-        },
-        {
-          plane: "front",
-          label: "Front",
-          originX: gap,
-          originY: gap + 20,
-        },
-        {
-          plane: "side",
-          label: "Side",
-          originX: gap * 2 + viewSize,
-          originY: gap + 20,
-        },
-      ];
-      for (const view of layout) {
-        const box = {
-          originX: view.originX,
-          originY: view.originY,
-          size: viewSize,
-        };
-        // View frame
+      const unionB = (
+        plane: "front" | "top" | "side" | "iso",
+      ): LayoutViewInput | null => {
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const s of planViewMeshes) {
+          const proj =
+            plane === "iso"
+              ? meshIsometricProjection(s.mesh)
+              : meshPlanProjection(
+                  s.mesh,
+                  plane === "side" ? "side" : plane,
+                );
+          const b = planProjectionBounds(proj);
+          if (!b) continue;
+          minX = Math.min(minX, b.minU);
+          minY = Math.min(minY, b.minV);
+          maxX = Math.max(maxX, b.maxU);
+          maxY = Math.max(maxY, b.maxV);
+        }
+        if (!Number.isFinite(minX)) return null;
+        const kind =
+          plane === "side" ? "right" : plane === "iso" ? "isometric" : plane;
+        return { kind, bounds: { minX, minY, maxX, maxY } };
+      };
+      const views = [
+        unionB("front"),
+        unionB("top"),
+        unionB("side"),
+        unionB("iso"),
+      ].filter((v): v is LayoutViewInput => v != null);
+      const laid = layoutSheetViews({
+        format: normalizeSheetSize(sheetNow.size),
+        orientation: sheetNow.orientation ?? "portrait",
+        projection: sheetNow.projection === "first" ? "first" : "third",
+        views,
+        scale: "auto",
+        titleBlockHeightMm: GEN_TITLE_H_MM,
+      });
+      const labelOf = (kind: string) =>
+        kind === "front"
+          ? "Front"
+          : kind === "top"
+            ? "Top"
+            : kind === "right"
+              ? "Right"
+              : kind === "left"
+                ? "Left"
+                : "Iso";
+      for (const view of laid.views) {
+        const box = view.occupiedRect;
         const tl = worldToScreen(
-          { x: box.originX, y: box.originY + box.size },
+          { x: box.x, y: box.y + box.h },
           viewport,
           w,
           h,
         );
         const br = worldToScreen(
-          { x: box.originX + box.size, y: box.originY },
+          { x: box.x + box.w, y: box.y },
           viewport,
           w,
           h,
@@ -457,18 +480,29 @@ export function CadCanvas() {
         ctx.lineWidth = 1;
         ctx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
         const labelPt = worldToScreen(
-          { x: box.originX, y: box.originY + box.size + 4 },
+          { x: box.x, y: box.y + box.h + 4 },
           viewport,
           w,
           h,
         );
         ctx.fillStyle = "rgba(40,40,40,0.75)";
         ctx.font = "11px system-ui, sans-serif";
-        ctx.fillText(view.label, labelPt.x, labelPt.y);
+        ctx.fillText(labelOf(view.kind), labelPt.x, labelPt.y);
 
+        const map = (u: number, v: number) => mapViewPoint(view, u, v);
         for (const s of planViewMeshes) {
-          const proj = meshPlanProjection(s.mesh, view.plane);
-          const placed = placePlanOverlay(proj, box);
+          const proj =
+            view.kind === "isometric"
+              ? meshIsometricProjection(s.mesh)
+              : meshPlanProjection(
+                  s.mesh,
+                  view.kind === "front"
+                    ? "front"
+                    : view.kind === "top"
+                      ? "top"
+                      : "side",
+                );
+          const placed = mapPlanOverlay(proj, map);
           drawPlanSolidOverlay(
             ctx,
             {
