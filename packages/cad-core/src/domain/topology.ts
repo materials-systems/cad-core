@@ -1,6 +1,7 @@
 /**
  * Topology helpers for L0 face/edge selection and L1 live edit.
- * Face identity prefers OCCT sub-shape hashes; indices are best-effort only.
+ * Face identity prefers OCCT sub-shape hashes, or Rust 3D provenance ids
+ * (`f:feat/…`) when the experimental kernel tessellates the solid directly.
  */
 
 import type { SurfaceData, SurfaceKind } from "occt-wasm";
@@ -11,7 +12,10 @@ export type SelectionFilter = "body" | "face" | "edge" | "sketch";
 /** Stable-enough reference to a face on a rebuilt solid feature. */
 export type FaceRef = {
   featureId: string;
-  /** OCCT `subShapeHashes(..., "face")` value as decimal string. */
+  /**
+   * OCCT `subShapeHashes(..., "face")` decimal string, or a Rust 3D
+   * provenance id (`f:feat/…`) when the solid was tessellated natively.
+   */
   faceKey: string;
   /** Index into `getSubShapes(shape, "face")` when last resolved; may go stale. */
   faceIndex?: number;
@@ -20,9 +24,23 @@ export type FaceRef = {
 /** Stable-enough reference to an edge on a rebuilt solid feature. */
 export type EdgeRef = {
   featureId: string;
-  /** OCCT `subShapeHashes(..., "edge")` value as decimal string. */
+  /**
+   * OCCT `subShapeHashes(..., "edge")` decimal string, or a Rust 3D
+   * provenance id (`e:feat/…`) when the solid was tessellated natively.
+   */
   edgeKey: string;
   edgeIndex?: number;
+};
+
+/** Stable-enough reference to a vertex on a rebuilt solid feature. */
+export type VertexRef = {
+  featureId: string;
+  /**
+   * Rust 3D provenance id (`v:feat/…`), or an OCCT hash decimal string
+   * when the solid was tessellated by OCCT.
+   */
+  vertexKey: string;
+  vertexIndex?: number;
 };
 
 export type FaceFrame = {
@@ -86,17 +104,40 @@ export function faceGroupIndexScale(
 
 export function forEachFaceGroup(
   faceGroups: Int32Array,
-  fn: (triStart: number, triCount: number, faceHash: number) => void,
+  fn: (
+    triStart: number,
+    triCount: number,
+    faceHash: number,
+    groupIndex: number,
+  ) => void,
   triangleCount?: number,
 ): void {
   const scale = faceGroupIndexScale(faceGroups, triangleCount);
+  let groupIndex = 0;
   for (let i = 0; i + 2 < faceGroups.length; i += 3) {
     fn(
       faceGroups[i]! / scale,
       faceGroups[i + 1]! / scale,
       faceGroups[i + 2]!,
+      groupIndex,
     );
+    groupIndex += 1;
   }
+}
+
+/** Resolve a face-group slot to a pick key (Rust provenance id, else OCCT hash). */
+export function faceKeyForGroup(
+  faceGroups: Int32Array,
+  groupIndex: number,
+  faceKeys?: string[] | null,
+): string | null {
+  if (faceKeys && groupIndex >= 0 && groupIndex < faceKeys.length) {
+    const key = faceKeys[groupIndex];
+    if (key) return key;
+  }
+  const hash = faceGroups[groupIndex * 3 + 2];
+  if (hash == null) return null;
+  return faceKeyFromHash(hash);
 }
 
 /** Map a triangle index into an OCCT face hash via meshShape faceGroups. */

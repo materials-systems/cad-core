@@ -5,13 +5,22 @@
  * Tests inject `setRust3dEvalForTests` so dispatcher unit tests do not need
  * Node `fs` or wasm-pack's `fetch(import.meta.url)`.
  */
-import { asRecord, asString, entityId, listOf } from "./json";
+import type { FaceFrame } from "../domain/topology";
+import type { MeshBuffers } from "../viewports/meshFromDocument";
+import { asNumber, asRecord, asString, asVec3, entityId, listOf } from "./json";
 import {
   formatKernel3dError,
   parseKernel3dError,
   shouldFallbackToOcct,
   type Kernel3dError,
 } from "./errors";
+import {
+  DEFAULT_RUST_TESSELLATE_OPTIONS,
+  meshFromRustTessellation,
+  rustFaceKind,
+  verticesFromRustModel,
+  type RustTessellateOptions,
+} from "./tessellate";
 
 export type Rust3dRequest = { op: string; args: unknown };
 
@@ -109,6 +118,100 @@ export function rustFaceIds(model: unknown): string[] {
   } catch {
     return [];
   }
+}
+
+export function rustVertexIds(model: unknown): string[] {
+  try {
+    const verts = listOf(asRecord(model).vertices);
+    return verts.map((v) => entityId(asRecord(v).stable_id));
+  } catch {
+    return [];
+  }
+}
+
+export async function rustTessellateModel(
+  model: unknown,
+  options: RustTessellateOptions = DEFAULT_RUST_TESSELLATE_OPTIONS,
+): Promise<MeshBuffers | null> {
+  const resp = await tryRust3dEval("tessellate", { model, options });
+  if (!resp.ok) return null;
+  const mesh = meshFromRustTessellation(resp.value.mesh);
+  if (!mesh) return null;
+  if (!mesh.vertices || mesh.vertices.length === 0) {
+    const verts = verticesFromRustModel(model);
+    if (verts.length > 0) mesh.vertices = verts;
+  }
+  return mesh;
+}
+
+export type RustFaceInfo = {
+  faceIndex: number;
+  faceKey: string;
+  kind: string;
+  planar: boolean;
+  radius?: number;
+  frame: FaceFrame | null;
+};
+
+function frameFromDto(raw: unknown): FaceFrame | null {
+  try {
+    const rec = asRecord(raw);
+    const origin = asVec3(rec.origin);
+    const u = asVec3(rec.x_dir) ?? asVec3(rec.u);
+    const v = asVec3(rec.y_dir) ?? asVec3(rec.v);
+    const n = asVec3(rec.z_dir) ?? asVec3(rec.n);
+    if (!origin || !u || !v || !n) return null;
+    return {
+      origin: { x: origin[0], y: origin[1], z: origin[2] },
+      u: { x: u[0], y: u[1], z: u[2] },
+      v: { x: v[0], y: v[1], z: v[2] },
+      n: { x: n[0], y: n[1], z: n[2] },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function rustFaceInfo(
+  model: unknown,
+  faceKey: string,
+): Promise<RustFaceInfo | null> {
+  if (!faceKey) return null;
+  const resp = await tryRust3dEval("face_frame", {
+    model,
+    face_id: faceKey,
+  });
+  const kindInfo = rustFaceKind(model, faceKey);
+  if (!resp.ok) {
+    if (!kindInfo) return null;
+    return {
+      faceIndex: kindInfo.faceIndex,
+      faceKey,
+      kind: kindInfo.kind,
+      planar: kindInfo.planar,
+      radius: kindInfo.radius,
+      frame: null,
+    };
+  }
+  return {
+    faceIndex: kindInfo?.faceIndex ?? 0,
+    faceKey,
+    kind: kindInfo?.kind ?? "unknown",
+    planar: kindInfo?.planar ?? true,
+    radius: kindInfo?.radius,
+    frame: frameFromDto(resp.value.frame),
+  };
+}
+
+export async function rustMassProperties(
+  model: unknown,
+): Promise<{ volumeMm3: number; areaMm2: number } | null> {
+  const resp = await tryRust3dEval("mass_properties", { model });
+  if (!resp.ok) return null;
+  const volume = asNumber(resp.value.volume);
+  const area = asNumber(resp.value.surface_area);
+  if (!Number.isFinite(volume) && !Number.isFinite(area)) return null;
+  return { volumeMm3: volume, areaMm2: area };
 }
 
 export async function rustExportStep(

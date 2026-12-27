@@ -1,6 +1,64 @@
 # HANDOFF
 
-## 3D Kernel Phase 7 (this PR)
+## Direct Rust 3D tessellation and native picking (this PR)
+
+### Goal
+
+When **Rust 3D (experimental)** is selected, render and pick bodies from
+`cad-kernel-3d` WASM tessellation directly — no mandatory STEP → OCCT
+round-trip on every rebuild. Map viewport face/edge/vertex picks to Rust
+provenance ids (`faceKey` / `edgeKey` / `vertexKey`). Keep lazy STEP
+bridging only for OCCT-only downstream ops or OCCT export. OCCT stays
+the default 3D backend. Leave the 2D kernel untouched. Review-only; do
+not merge.
+
+### Done so far
+
+- **Direct tessellation** — `rustEvalModel` calls `tessellate` (chord /
+  angle options, default 0.1 mm / 0.1 rad) and builds `MeshBuffers` with
+  face groups, edge polylines, and vertex positions plus provenance ids.
+  Viewport shading still uses `computeVertexNormals` (same as OCCT).
+- **Native picking** — `faceKey` / `edgeKey` / `vertexKey` are Rust
+  provenance strings (`f:feat/…`, `e:feat/…`, `v:feat/…`). Highlighting,
+  shell open-face keys, face-frame queries (`face_frame`), and sketch-on-face
+  use those ids. Fillet/chamfer still pick by edge index on the rust
+  polyline list (same order as `model.edges`).
+- **Lazy OCCT bridge** — `rustBridgeToOcct` STEP-exports a rust Model
+  only when an OCCT-only feature (hole, imprint, draft, fill support,
+  unsupported fillet, …) or OCCT export needs a `ShapeHandle`. Supported
+  rust rebuilds never call `export_step`.
+- **Mass / STEP export** — rust `mass_properties` for rust-only
+  terminals; `exportLastRustStep` still exports from the live rust Model.
+- **Tests** — dispatcher: tessellate without STEP, lazy bridge only on
+  demand; pick helpers map hits to provenance ids; WASM extrude →
+  tessellate + `face_frame`.
+
+### Files that matter
+
+- `crates/cad-kernel-3d/src/{mesh,ops/assembly}.rs`
+- `packages/cad-core/src/kernel3d/{dispatcher,rust3dClient,tessellate,pick,rebuildAdapter}.ts`
+- `packages/cad-core/src/viewports/{rebuildFeatures,facePick,Viewport3D,solidAppearance,regionPick}.ts(x)`
+- `packages/cad-core/src/domain/{topology,inspectorSelection}.ts`
+- `packages/cad-core/src/kernel3d/{dispatcher,tessellatePick,kernel3d.editor}.test.ts`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. Live-test on the demo: box extrude with **Rust 3D**, pick a face
+   (`f:feat/…`), confirm highlight + Inspector frame, then pick an edge
+   and a vertex. Confirm rebuild logs/network do not import STEP into
+   OCCT.
+2. Multi-edge fillet on rust-3d: expect OCCT fallback (lazy STEP
+   bridge) and feature-tree badge `rust-3d fallback: …`.
+
+### Open questions
+
+- Should fillet/chamfer store rust provenance `edgeKeys` on the feature
+  (today: `edgeIndices` into the rust/OCCT edge list)?
+- Persist rust Model (native JSON) in `brepCache` so rust-3d rebuilds
+  skip eval when the hash matches, the way OCCT persists BREP?
+
+## 3D Kernel Phase 7 (landed on main)
 
 ### Goal
 

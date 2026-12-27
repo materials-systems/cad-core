@@ -7,7 +7,9 @@ use cad_geom_curves::{Point3, Vec3};
 
 use crate::api::KernelError;
 use crate::math::{Mat4, MODEL_TOL_MM};
-use crate::mesh::{tessellate, EdgePolyline, FaceGroup, MeshBuffers, TessellateOptions};
+use crate::mesh::{
+    tessellate, EdgePolyline, FaceGroup, MeshBuffers, TessellateOptions, VertexPosition,
+};
 use crate::ops::boolean::{assemble_pieces, FacePiece};
 use crate::ops::builder::append_model;
 use crate::ops::mass::{mass_properties, MassProperties};
@@ -781,6 +783,18 @@ fn append_transformed_mesh(
         dst.edge_polylines.push(EdgePolyline {
             positions,
             edge_id: e.edge_id.clone(),
+            instance_id: instance_id.clone(),
+        });
+    }
+    for v in &src.vertices {
+        let p = xf.transform_point(Point3::new(
+            v.position[0] as f64,
+            v.position[1] as f64,
+            v.position[2] as f64,
+        ));
+        dst.vertices.push(VertexPosition {
+            position: [p.x as f32, p.y as f32, p.z as f32],
+            vertex_id: v.vertex_id.clone(),
             instance_id: instance_id.clone(),
         });
     }

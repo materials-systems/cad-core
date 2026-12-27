@@ -1272,6 +1272,8 @@ export type OcctEdgePolyline = {
   index: number;
   /** XYZ interleaved samples for this edge */
   points: Float32Array;
+  /** Rust 3D provenance id when the polyline came from cad-kernel-3d. */
+  edgeKey?: string;
 };
 
 /**

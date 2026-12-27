@@ -161,6 +161,36 @@ describe("cad-kernel-3d WASM (Phase 7)", () => {
     expect(check.face_count).toBe(6);
   });
 
+  it("tessellates the box with face groups, edge polylines, and vertices", () => {
+    const box = extrudeBox();
+    const meshResp = asRecord(
+      kernel3d_eval({
+        op: "tessellate",
+        args: {
+          model: box.model,
+          options: { chord_tol_mm: 0.1, angle_tol_rad: 0.1 },
+        },
+      }),
+    );
+    const mesh = asRecord(meshResp.mesh);
+    const groups = listOf(mesh.face_groups);
+    expect(groups.length).toBe(6);
+    for (const g of groups) {
+      const id = entityId(asRecord(g).face_id);
+      expect(id.startsWith("f:feat/extrude-1/")).toBe(true);
+    }
+    const edges = listOf(mesh.edge_polylines);
+    expect(edges.length).toBeGreaterThan(0);
+    for (const e of edges) {
+      expect(entityId(asRecord(e).edge_id).startsWith("e:feat/")).toBe(true);
+    }
+    const verts = listOf(mesh.vertices);
+    expect(verts.length).toBeGreaterThan(0);
+    for (const v of verts) {
+      expect(entityId(asRecord(v).vertex_id).startsWith("v:feat/")).toBe(true);
+    }
+  });
+
   it("unions two overlapping boxes via kernel3d_eval", () => {
     const a = asRecord(
       kernel3d_eval({

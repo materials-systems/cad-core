@@ -50,7 +50,19 @@ import {
 } from "../kernel/occtClient";
 import { shouldRouteToRust3d } from "../kernel3d/backend";
 import { createRebuildKernelCtx, importStepPreferRust } from "../kernel3d/dispatcher";
-import { exportLastRustStep } from "../kernel3d/rust3dClient";
+import {
+  exportLastRustStep,
+  getLastRustModels,
+  rustFaceInfo,
+  setLastRustModels,
+} from "../kernel3d/rust3dClient";
+import {
+  edgeRefFromPick,
+  pickVertexIndex,
+  rustEdgesToPickPolylines,
+  vertexRefFromPick,
+} from "../kernel3d/pick";
+import type { MeshEdgePolyline, MeshVertex } from "./meshFromDocument";
 import { formatLengthMm, sketchOwningEntity } from "../domain/inspectorSelection";
 import {
   regionDragBlocksCamera,
@@ -444,8 +456,30 @@ function addMesh(
   mesh.userData.baseColor = color;
   if (featureId) mesh.userData.featureId = featureId;
   if (buffers.faceGroups) mesh.userData.faceGroups = buffers.faceGroups;
+  if (buffers.faceKeys) mesh.userData.faceKeys = buffers.faceKeys;
+  if (buffers.edgePolylines) mesh.userData.edgePolylines = buffers.edgePolylines;
+  if (buffers.vertices) mesh.userData.vertices = buffers.vertices;
   scene.add(mesh);
   return mesh;
+}
+
+function faceKeysOf(obj: THREE.Object3D): string[] | undefined {
+  return obj.userData.faceKeys as string[] | undefined;
+}
+
+async function resolvePickedFaceInfo(
+  featureId: string,
+  faceKey: string,
+  faceIndex?: number,
+) {
+  const rust = getLastRustModels().find((m) => m.featureId === featureId);
+  if (rust) {
+    const info = await rustFaceInfo(rust.model, faceKey);
+    if (info) return info;
+  }
+  const shape = getFeatureShape(featureId);
+  if (!shape) return null;
+  return occtFaceInfo(shape, { faceKey, faceIndex });
 }
 
 const paintHoverRef = { current: null as string | null };
@@ -1699,6 +1733,7 @@ export function Viewport3D() {
             fid,
             groups,
             solidHitPick.faceIndex ?? undefined,
+            faceKeysOf(solidHitPick.object),
           );
           if (!faceRef) {
             invalidateContextMenuSession(ctxMenuSessionRef.current);
@@ -1719,10 +1754,11 @@ export function Viewport3D() {
           const rootRect = root.getBoundingClientRect();
           const menuToken = beginContextMenuSession(ctxMenuSessionRef.current);
           void (async () => {
-            const shape = getFeatureShape(fid);
-            const info = shape
-              ? await occtFaceInfo(shape, { faceKey: faceRef.faceKey })
-              : null;
+            const info = await resolvePickedFaceInfo(
+              fid,
+              faceRef.faceKey,
+              faceRef.faceIndex,
+            );
             if (
               !isLiveContextMenuSession(ctxMenuSessionRef.current, menuToken)
             ) {
@@ -1828,6 +1864,7 @@ export function Viewport3D() {
               fid,
               groups,
               hit.faceIndex ?? undefined,
+              faceKeysOf(hit.object),
             );
             if (!face) {
               setHint("Click a CAD face");
@@ -1996,6 +2033,24 @@ export function Viewport3D() {
             if (!snapCachePromiseRef.current) {
               snapCachePromiseRef.current = (async () => {
                 const pts: FrameVec3[] = [];
+                for (const mesh of solidMeshesRef.current) {
+                  const verts = mesh.userData.vertices as MeshVertex[] | undefined;
+                  if (verts) {
+                    for (const v of verts) {
+                      pts.push({
+                        x: v.position[0],
+                        y: v.position[1],
+                        z: v.position[2],
+                      });
+                    }
+                  }
+                  const edges = rustEdgesToPickPolylines(
+                    mesh.userData.edgePolylines as MeshEdgePolyline[] | undefined,
+                  );
+                  for (const edge of edges) {
+                    pts.push(...edgeEndpoints(edge.points));
+                  }
+                }
                 for (const s of getLastOcctSolids()) {
                   const edges = await occtEdgePolylines(s.shape);
                   if (!edges) continue;
@@ -2085,6 +2140,7 @@ export function Viewport3D() {
               pickShellSourceId,
               groups,
               overlayHit.faceIndex ?? undefined,
+              faceKeysOf(overlayHit.object),
             );
             if (faceRef) {
               store.toggleShellOpenFace(
@@ -2176,9 +2232,10 @@ export function Viewport3D() {
             fid,
             groups,
             solidHit.faceIndex ?? undefined,
+            faceKeysOf(solidHit.object),
           );
           if (!faceRef) {
-            setHint("Face pick needs OCCT face groups — rebuild features");
+            setHint("Face pick needs face groups — rebuild features");
             return;
           }
           const additive =
@@ -2197,9 +2254,11 @@ export function Viewport3D() {
           paintSelection(solidMeshesRef.current, wireframeRef.current);
           const shape = getFeatureShape(fid);
           void (async () => {
-            const info = shape
-              ? await occtFaceInfo(shape, { faceKey: faceRef.faceKey })
-              : null;
+            const info = await resolvePickedFaceInfo(
+              fid,
+              faceRef.faceKey,
+              faceRef.faceIndex,
+            );
             const planar = info?.planar ?? false;
             const kind = info?.kind ?? "unknown";
             const faceIndex = info?.faceIndex ?? faceRef.faceIndex ?? 0;
@@ -2288,10 +2347,56 @@ export function Viewport3D() {
           store.setActiveFeatureId(fid);
           store.setSelectedFace(null);
           paintSelection(solidMeshesRef.current, wireframeRef.current);
+          const rustEdges = solidHit.object.userData.edgePolylines as
+            | MeshEdgePolyline[]
+            | undefined;
+          const rustVerts = solidHit.object.userData.vertices as
+            | MeshVertex[]
+            | undefined;
+          if (solidHit.point && rustVerts && rustVerts.length > 0) {
+            const vIdx = pickVertexIndex(rustVerts, solidHit.point);
+            const vRef = vertexRefFromPick(fid, rustVerts, vIdx);
+            if (vRef) {
+              setHint(`Vertex ${vRef.vertexKey}`);
+              store.setStatusMessage(`Vertex · ${vRef.vertexKey}`);
+            }
+          }
+          if (rustEdges && rustEdges.length > 0) {
+            const edges = rustEdgesToPickPolylines(rustEdges);
+            const idx = pickEdgeIndex(
+              edges,
+              camera,
+              renderer.domElement.clientWidth,
+              renderer.domElement.clientHeight,
+              e.clientX,
+              e.clientY,
+              rect,
+            );
+            const edge = edgeRefFromPick(fid, rustEdges, idx);
+            if (!edge) {
+              setHint(
+                `Solid selected · ${rustEdges.length} edges — click nearer an edge`,
+              );
+              return;
+            }
+            store.setSelectedEdge(edge);
+            const edgeTool = store.activeTool === "edgeMove";
+            setHint(
+              edgeTool
+                ? `Edge ${edge.edgeKey} · enter dx dy dz (mm)`
+                : `Edge ${edge.edgeKey} on ${fid}`,
+            );
+            store.setStatusMessage(
+              edgeTool
+                ? `Edge move: enter dx dy dz (mm)`
+                : `Edge ${edge.edgeIndex ?? 0} · key ${edge.edgeKey}`,
+            );
+            return;
+          }
           const shape = getFeatureShape(fid);
           void (async () => {
             if (!shape) {
-              setHint("Edge pick: no live OCCT shape — rebuild features");
+              setHint("Edge pick: no live edges — rebuild features");
               return;
             }
             const edges = await occtEdgePolylines(shape);
@@ -2456,6 +2561,7 @@ export function Viewport3D() {
         fid,
         groups,
         solidHit.faceIndex ?? undefined,
+        faceKeysOf(solidHit.object),
       );
       if (!faceRef) {
         clearFaceHover();
@@ -3497,8 +3603,24 @@ export function Viewport3D() {
           stepText,
         );
         if (rust) {
-          result = { mesh: rust.mesh, shape: rust.shape };
           engineTag = "Rust 3D";
+          if (rust.shape) {
+            result = { mesh: rust.mesh, shape: rust.shape };
+          } else {
+            setLastRustModels([
+              {
+                featureId: "imported",
+                name: file.name,
+                model: rust.model,
+              },
+            ]);
+            setLastOcctShape(null);
+            setOcctBuffers(rust.mesh);
+            setHint(
+              `STEP imported · ${engineTag} · ${rust.mesh.indices.length / 3} tris`,
+            );
+            return;
+          }
         }
       }
       if (!result) result = await importStepToMesh(buf);
@@ -3583,27 +3705,50 @@ export function Viewport3D() {
       setHint("Select a planar face, then Sketch on face");
       return;
     }
+    const rustInfo = await resolvePickedFaceInfo(
+      face.featureId,
+      face.faceKey,
+      face.faceIndex,
+    );
     const shape = getFeatureShape(face.featureId);
-    if (!shape) {
-      setHint("Rebuild features, then Sketch on face");
-      return;
-    }
-    const occt = await occtFaceInfo(shape, {
-      faceKey: face.faceKey,
-      faceIndex: face.faceIndex,
-    });
+    const occt =
+      rustInfo?.frame && rustInfo.planar
+        ? rustInfo
+        : shape
+          ? await occtFaceInfo(shape, {
+              faceKey: face.faceKey,
+              faceIndex: face.faceIndex,
+            })
+          : rustInfo;
     if (!occt?.planar || !occt.frame) {
-      setHint("Face is not planar — pick another face");
+      setHint(
+        shape || rustInfo
+          ? "Face is not planar — pick another face"
+          : "Rebuild features, then Sketch on face",
+      );
       return;
     }
-    const uv = await occtFaceUvBounds(shape, {
-      faceKey: face.faceKey,
-      faceIndex: face.faceIndex,
-    });
+    const uv = shape
+      ? await occtFaceUvBounds(shape, {
+          faceKey: face.faceKey,
+          faceIndex: face.faceIndex,
+        })
+      : null;
     const origin = uv
       ? uvOriginFromBounds(occt.frame, uv)
       : occt.frame.origin;
-    const edges = await occtEdgePolylines(shape);
+    const rustMesh = solidMeshesRef.current.find(
+      (m) => m.userData.featureId === face.featureId,
+    );
+    const rustPick = rustEdgesToPickPolylines(
+      rustMesh?.userData.edgePolylines as MeshEdgePolyline[] | undefined,
+    );
+    const edges =
+      rustPick.length > 0
+        ? rustPick
+        : shape
+          ? await occtEdgePolylines(shape)
+          : null;
     const uHint = edges
       ? longestStraightEdgeDir(edges, occt.frame.origin, occt.frame.n)
       : null;
@@ -3630,6 +3775,24 @@ export function Viewport3D() {
     snapWorldPointsRef.current = null;
     snapCachePromiseRef.current = (async () => {
       const pts: FrameVec3[] = [];
+      for (const mesh of solidMeshesRef.current) {
+        const verts = mesh.userData.vertices as MeshVertex[] | undefined;
+        if (verts) {
+          for (const v of verts) {
+            pts.push({
+              x: v.position[0],
+              y: v.position[1],
+              z: v.position[2],
+            });
+          }
+        }
+        const rustPick = rustEdgesToPickPolylines(
+          mesh.userData.edgePolylines as MeshEdgePolyline[] | undefined,
+        );
+        for (const edge of rustPick) {
+          pts.push(...edgeEndpoints(edge.points));
+        }
+      }
       for (const s of getLastOcctSolids()) {
         const edges = await occtEdgePolylines(s.shape);
         if (!edges) continue;

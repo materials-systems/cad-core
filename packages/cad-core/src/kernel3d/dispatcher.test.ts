@@ -8,12 +8,33 @@ import {
 import {
   createRebuildKernelCtx,
   rustActive,
+  rustBridgeToOcct,
   rustEvalModel,
 } from "./dispatcher";
 
 afterEach(() => {
   setRust3dEvalForTests(null);
 });
+
+function boxMesh() {
+  return {
+    positions: [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0],
+    indices: [0, 1, 2, 3, 4, 5],
+    face_groups: [
+      { tri_start: 0, tri_count: 1, face_id: "f:feat/ex/cap/bottom" },
+      { tri_start: 1, tri_count: 1, face_id: "f:feat/ex/cap/top" },
+    ],
+    edge_polylines: [
+      {
+        positions: [0, 0, 0, 1, 0, 0],
+        edge_id: "e:feat/ex/profile/e0",
+      },
+    ],
+    vertices: [
+      { position: [0, 0, 0], vertex_id: "v:feat/ex/profile/v0" },
+    ],
+  };
+}
 
 describe("rust-3d dispatcher", () => {
   it("does not route when backend is occt", () => {
@@ -66,9 +87,12 @@ describe("rust-3d dispatcher", () => {
     });
   });
 
-  it("rustEvalModel falls back when STEP bridge cannot run (no OCCT)", async () => {
+  it("rustEvalModel tessellates directly without a STEP round-trip", async () => {
+    const ops: string[] = [];
     setRust3dEvalForTests((req) => {
+      ops.push(req.op);
       if (req.op === "extrude") return { model: { ok: true } };
+      if (req.op === "tessellate") return { mesh: boxMesh() };
       if (req.op === "export_step") {
         throw { code: "unsupported", message: "no step", entities: [] };
       }
@@ -78,7 +102,42 @@ describe("rust-3d dispatcher", () => {
     const solid = await rustEvalModel(ctx, "ex", "extrude", {
       feature_id: "ex",
     });
-    expect(solid).toBeNull();
+    expect(solid).not.toBeNull();
+    expect(solid?.engine).toBe("rust-3d");
+    expect(solid?.bridgedToOcct).toBe(false);
+    expect(solid?.shape).toBeUndefined();
+    expect(solid?.mesh.faceKeys).toEqual([
+      "f:feat/ex/cap/bottom",
+      "f:feat/ex/cap/top",
+    ]);
+    expect(solid?.mesh.edgePolylines?.[0]?.edgeKey).toBe("e:feat/ex/profile/e0");
+    expect(solid?.mesh.vertices?.[0]?.vertexKey).toBe("v:feat/ex/profile/v0");
+    expect(ops).toEqual(["extrude", "tessellate"]);
+    expect(ctx.bridgedToOcct).toBe(false);
+    expect(ctx.fallbackReason).toBeNull();
+    expect(ctx.rustModels.get("ex")).toEqual({ ok: true });
+  });
+
+  it("lazy STEP bridge runs only when rustBridgeToOcct is called", async () => {
+    const ops: string[] = [];
+    setRust3dEvalForTests((req) => {
+      ops.push(req.op);
+      if (req.op === "extrude") return { model: { ok: true } };
+      if (req.op === "tessellate") return { mesh: boxMesh() };
+      if (req.op === "export_step") {
+        throw { code: "unsupported", message: "no step", entities: [] };
+      }
+      throw new Error(`unexpected ${req.op}`);
+    });
+    const ctx = createRebuildKernelCtx("rust-3d");
+    const solid = await rustEvalModel(ctx, "ex", "extrude", {
+      feature_id: "ex",
+    });
+    expect(solid).not.toBeNull();
+    expect(ops).toEqual(["extrude", "tessellate"]);
+    const shape = await rustBridgeToOcct(ctx, "ex");
+    expect(shape).toBeNull();
+    expect(ops).toEqual(["extrude", "tessellate", "export_step"]);
     expect(ctx.fallbackReason).toMatch(/Unsupported/);
   });
 

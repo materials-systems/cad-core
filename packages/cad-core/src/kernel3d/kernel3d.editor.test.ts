@@ -10,9 +10,12 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import init, { kernel3d_eval, kernel3d_version } from "./pkg/cad_kernel_3d.js";
 import { asRecord } from "./json";
 import {
+  rustFaceInfo,
+  rustTessellateModel,
   setRust3dEvalForTests,
   tryRust3dEval,
 } from "./rust3dClient";
+import { createRebuildKernelCtx, rustEvalModel } from "./dispatcher";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -76,5 +79,36 @@ describe("editor rust-3d routing (WASM API 7)", () => {
     if (result.ok) throw new Error("expected fallback");
     expect(result.fallback).toBe(true);
     expect(result.reason).toMatch(/Unsupported/);
+  });
+
+  it("tessellates a box with face/edge/vertex provenance (no STEP)", async () => {
+    setRust3dEvalForTests((req) => kernel3d_eval(req));
+    const ctx = createRebuildKernelCtx("rust-3d");
+    const solid = await rustEvalModel(ctx, "ex-tess", "extrude", boxArgs("ex-tess"));
+    expect(solid).not.toBeNull();
+    expect(solid?.bridgedToOcct).toBe(false);
+    expect(solid?.shape).toBeUndefined();
+    expect(ctx.bridgedToOcct).toBe(false);
+    expect(solid?.mesh.faceKeys?.some((k) => k.includes("f:feat/ex-tess/"))).toBe(
+      true,
+    );
+    expect(solid?.mesh.edgePolylines?.length).toBeGreaterThan(0);
+    expect(
+      solid?.mesh.edgePolylines?.every((e) => e.edgeKey.startsWith("e:feat/")),
+    ).toBe(true);
+    expect(solid?.mesh.vertices?.length).toBeGreaterThan(0);
+    expect(
+      solid?.mesh.vertices?.every((v) => v.vertexKey.startsWith("v:feat/")),
+    ).toBe(true);
+    const mesh = await rustTessellateModel(solid!.model, {
+      chord_tol_mm: 0.2,
+      angle_tol_rad: 0.2,
+    });
+    expect(mesh?.indices.length).toBeGreaterThan(0);
+    const top = solid!.mesh.faceKeys?.find((k) => k.includes("/cap/top"));
+    expect(top).toBeTruthy();
+    const info = await rustFaceInfo(solid!.model, top!);
+    expect(info?.planar).toBe(true);
+    expect(info?.frame).toBeTruthy();
   });
 });

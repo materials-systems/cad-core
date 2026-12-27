@@ -1,6 +1,7 @@
 /**
  * Map editor features onto `kernel3d_eval` ops. Returns a rust-handled
- * solid (OCCT ShapeHandle via STEP) or `null` so rebuild can run OCCT.
+ * solid (direct tessellation, no STEP round-trip) or `null` so rebuild
+ * can run OCCT.
  */
 import type { PlaneFrame } from "../domain/planeFrame";
 import { frameToWorld } from "../domain/planeFrame";
@@ -300,9 +301,14 @@ export async function rustFillet(
     model: unknown;
     radius: number;
     edgeIndices?: number[];
+    edgeKeys?: string[];
   },
 ): Promise<RustSolid | null> {
-  const edge_ids = pickIds(rustEdgeIds(opts.model), opts.edgeIndices);
+  const all = rustEdgeIds(opts.model);
+  const edge_ids =
+    opts.edgeKeys && opts.edgeKeys.length > 0
+      ? opts.edgeKeys.filter((k) => all.includes(k))
+      : pickIds(all, opts.edgeIndices);
   if (edge_ids.length === 0) {
     ctx.fallbackReason = "rust-3d fillet: no edge ids";
     return null;
@@ -345,16 +351,83 @@ export async function rustShell(
     thickness: number;
     direction?: "inward" | "outward";
     faceIndices?: number[];
+    openFaceKeys?: string[];
   },
 ): Promise<RustSolid | null> {
   const faces = rustFaceIds(opts.model);
-  const open_face_ids = pickIds(faces, opts.faceIndices);
+  const open_face_ids =
+    opts.openFaceKeys && opts.openFaceKeys.length > 0
+      ? opts.openFaceKeys.filter((k) => faces.includes(k))
+      : pickIds(faces, opts.faceIndices);
   return rustEvalModel(ctx, opts.featureId, "shell", {
     model: opts.model,
     thickness: opts.thickness,
     direction: opts.direction ?? "inward",
     open_face_ids,
     feature_id: opts.featureId,
+  });
+}
+
+export async function rustOffsetFace(
+  ctx: RebuildKernelCtx,
+  opts: {
+    featureId: string;
+    model: unknown;
+    faceKey: string;
+    distance: number;
+  },
+): Promise<RustSolid | null> {
+  if (!opts.faceKey) {
+    ctx.fallbackReason = "rust-3d offset_face: no face id";
+    return null;
+  }
+  return rustEvalModel(ctx, opts.featureId, "offset_face", {
+    model: opts.model,
+    face_id: opts.faceKey,
+    distance: opts.distance,
+    edit_id: opts.featureId,
+  });
+}
+
+export async function rustMoveFace(
+  ctx: RebuildKernelCtx,
+  opts: {
+    featureId: string;
+    model: unknown;
+    faceKey: string;
+    translation: [number, number, number];
+  },
+): Promise<RustSolid | null> {
+  if (!opts.faceKey) {
+    ctx.fallbackReason = "rust-3d move_face: no face id";
+    return null;
+  }
+  return rustEvalModel(ctx, opts.featureId, "move_face", {
+    model: opts.model,
+    face_id: opts.faceKey,
+    translation: opts.translation,
+    edit_id: opts.featureId,
+  });
+}
+
+export async function rustMoveEdge(
+  ctx: RebuildKernelCtx,
+  opts: {
+    featureId: string;
+    model: unknown;
+    edgeKey: string;
+    translation: [number, number, number];
+  },
+): Promise<RustSolid | null> {
+  if (!opts.edgeKey) {
+    ctx.fallbackReason = "rust-3d move_edge: no edge id";
+    return null;
+  }
+  return rustEvalModel(ctx, opts.featureId, "move_edge", {
+    model: opts.model,
+    edge_id: opts.edgeKey,
+    translation: opts.translation,
+    edit_id: opts.featureId,
   });
 }
 
@@ -453,4 +526,9 @@ export function loftProfileForSketch(
   return polyProfileFromRings([ring], frame);
 }
 
-export { rustModelForShape, sketchFrameDto, extrudeExtent, profileFromLoops };
+export {
+  rustModelForShape,
+  sketchFrameDto,
+  extrudeExtent,
+  profileFromLoops,
+};
