@@ -1933,6 +1933,69 @@ button[data-has-sub="true"] {
   font-size: 11px;
 }
 
+.viewport-gizmo-hud {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 4px;
+  background: rgba(24, 24, 22, 0.92);
+  border: 1px solid #3f3e3a;
+  border-radius: 6px;
+  color: #f4f1ea;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  pointer-events: auto;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.viewport-gizmo-hud-pills {
+  display: flex;
+  gap: 2px;
+}
+
+.viewport-gizmo-hud-pills button {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid #4b4a46;
+  border-radius: 4px;
+  background: #2a2926;
+  color: #c8c3b8;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.viewport-gizmo-hud-pills button.on {
+  background: #0b5fff;
+  border-color: #0b5fff;
+  color: #fff;
+}
+
+.viewport-gizmo-hud-label {
+  color: #9ca3af;
+  min-width: 0.9em;
+  text-align: center;
+}
+
+.viewport-gizmo-hud-input {
+  width: 72px;
+  height: 22px;
+  border: 0;
+  background: transparent;
+  color: #f8fafc;
+  font: inherit;
+  text-align: right;
+  outline: none;
+}
+
+.viewport-gizmo-hud-unit {
+  color: #8a857a;
+  min-width: 1.4em;
+}
+
 .chrome-menu-trigger {
   display: inline-flex;
   align-items: center;

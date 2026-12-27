@@ -211,6 +211,24 @@ export async function rustBoolean(
   });
 }
 
+export async function rustTransform(
+  ctx: RebuildKernelCtx,
+  opts: {
+    featureId: string;
+    model: unknown;
+    matrix: number[];
+  },
+): Promise<RustSolid | null> {
+  if (opts.matrix.length !== 16) {
+    ctx.fallbackReason = "rust-3d transform: matrix must be 16 numbers";
+    return null;
+  }
+  return rustEvalModel(ctx, opts.featureId, "transform", {
+    model: opts.model,
+    matrix: opts.matrix,
+  });
+}
+
 export async function rustLinearPattern(
   ctx: RebuildKernelCtx,
   opts: {

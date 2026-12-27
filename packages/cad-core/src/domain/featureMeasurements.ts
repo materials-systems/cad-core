@@ -358,6 +358,41 @@ export function measurementsForFeature(
         ),
       );
       break;
+    case "transform": {
+      const t = feature.translationMm;
+      const mag = Math.hypot(t.x, t.y, t.z);
+      if (mag > MIN) {
+        out.push(
+          param(
+            feature.id,
+            "translationMm",
+            "Move",
+            mag,
+            "length",
+            at,
+            false,
+          ),
+        );
+      }
+      const r = feature.rotationDeg;
+      if (r) {
+        const ang = Math.max(Math.abs(r.x), Math.abs(r.y), Math.abs(r.z));
+        if (ang > MIN) {
+          out.push(
+            param(
+              feature.id,
+              "rotationDeg",
+              "Angle",
+              ang,
+              "angle",
+              at,
+              false,
+            ),
+          );
+        }
+      }
+      break;
+    }
     case "surface":
       if (feature.depthMm != null && feature.depthMm > 0) {
         out.push(
