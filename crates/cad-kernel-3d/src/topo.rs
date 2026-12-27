@@ -27,6 +27,71 @@ id_ty!(SheetId);
 id_ty!(BodyId);
 id_ty!(CurveId);
 id_ty!(SurfaceId);
+id_ty!(AssemblyId);
+id_ty!(InstanceId);
+
+/// Rigid (or affine) 4×4 transform, column-major, millimetres.
+/// Identity is the default; used by assembly instances.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Transform3 {
+    pub matrix: [f64; 16],
+}
+
+impl Default for Transform3 {
+    fn default() -> Self {
+        // Column-major identity (translation in m[12..15]).
+        Self {
+            matrix: [
+                1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+            ],
+        }
+    }
+}
+
+impl Transform3 {
+    pub fn identity() -> Self {
+        Self::default()
+    }
+
+    pub fn from_matrix(matrix: [f64; 16]) -> Self {
+        Self { matrix }
+    }
+
+    pub fn translation(x: f64, y: f64, z: f64) -> Self {
+        let mut t = Self::identity();
+        t.matrix[12] = x;
+        t.matrix[13] = y;
+        t.matrix[14] = z;
+        t
+    }
+}
+
+/// What an instance points at: shared B-Rep (`BodyId`) or a nested assembly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum InstanceTarget {
+    Body { id: BodyId },
+    Assembly { id: AssemblyId },
+}
+
+/// A placed reference to shared geometry. Does not duplicate B-Rep data.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Instance {
+    pub name: String,
+    pub target: InstanceTarget,
+    pub transform: Transform3,
+    pub provenance: Provenance,
+    pub stable_id: EntityId,
+}
+
+/// Named collection of instances. Geometry stays on the referenced bodies.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Assembly {
+    pub name: String,
+    pub instances: Vec<InstanceId>,
+    pub provenance: Provenance,
+    pub stable_id: EntityId,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -136,6 +201,12 @@ pub struct Model {
     pub curve_profiles: Vec<StoredCurveProfile>,
     /// Faceted revolve parameters (segment count, axis, sweep).
     pub revolve_records: Vec<RevolveRecord>,
+    /// First-class assemblies (Phase 7). Empty on B-Rep-only models.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assemblies: Vec<Assembly>,
+    /// Instance records referenced by [`Assembly::instances`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instances: Vec<Instance>,
 }
 
 impl Model {
@@ -194,4 +265,33 @@ impl Model {
 
 pub fn default_tolerance() -> f64 {
     MODEL_TOL_MM
+}
+
+/// Never smaller than [`MODEL_TOL_MM`]. Non-finite values become the model
+/// tolerance. See `TOLERANCES.md`.
+pub fn clamp_tolerance(t: f64) -> f64 {
+    if t.is_finite() && t >= MODEL_TOL_MM {
+        t
+    } else {
+        MODEL_TOL_MM
+    }
+}
+
+/// Raise `slot` to `candidate` (after clamping), never shrinking it.
+pub fn raise_tolerance(slot: &mut f64, candidate: f64) {
+    let next = clamp_tolerance(candidate.max(*slot));
+    *slot = next;
+}
+
+/// Clamp every vertex/edge/face tolerance up to at least [`MODEL_TOL_MM`].
+pub fn clamp_model_tolerances(model: &mut Model) {
+    for v in &mut model.vertices {
+        v.tolerance = clamp_tolerance(v.tolerance);
+    }
+    for e in &mut model.edges {
+        e.tolerance = clamp_tolerance(e.tolerance);
+    }
+    for f in &mut model.faces {
+        f.tolerance = clamp_tolerance(f.tolerance);
+    }
 }

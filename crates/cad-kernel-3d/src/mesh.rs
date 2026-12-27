@@ -21,12 +21,18 @@ pub struct FaceGroup {
     pub tri_start: u32,
     pub tri_count: u32,
     pub face_id: EntityId,
+    /// Set when tessellating an assembly instance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_id: Option<EntityId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EdgePolyline {
     pub positions: Vec<f32>,
     pub edge_id: EntityId,
+    /// Set when tessellating an assembly instance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_id: Option<EntityId>,
 }
 
 /// Chord and angle options for tessellation.
@@ -68,6 +74,7 @@ pub fn tessellate(model: &Model, opts: TessellateOptions) -> Result<MeshBuffers,
             tri_start,
             tri_count: tris.len() as u32,
             face_id: face.stable_id.clone(),
+            instance_id: None,
         });
     }
     for edge in &model.edges {
@@ -85,6 +92,7 @@ pub fn tessellate(model: &Model, opts: TessellateOptions) -> Result<MeshBuffers,
         mesh.edge_polylines.push(EdgePolyline {
             positions,
             edge_id: edge.stable_id.clone(),
+            instance_id: None,
         });
     }
     Ok(mesh)

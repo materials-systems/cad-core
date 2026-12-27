@@ -1,5 +1,5 @@
 /**
- * Lazy WASM client for `cad-kernel-3d` (`kernel3d_eval`, API_VERSION = 6).
+ * Lazy WASM client for `cad-kernel-3d` (`kernel3d_eval`, API_VERSION = 7).
  * 2D-only sessions never load this module's WASM.
  *
  * Tests inject `setRust3dEvalForTests` so dispatcher unit tests do not need

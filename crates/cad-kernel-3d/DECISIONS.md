@@ -290,11 +290,33 @@ is `InvalidInput`. STEP AP214/AP242 is Phase 4 (`docs/step-mapping.md`).
 - **Still no truck / OCCT Rust / Plasticity.** Still no Cargo dep on
   `cad-kernel`. Editor backend remains OCCT.
 
+## Phase 7 additions
+
+- **API_VERSION = 7.** Phase 0–6 calls keep their meaning. Capabilities add
+  `heal_body`, `create_assembly`, `add_instance`, `remove_instance`,
+  `transform_instance`, `linear_pattern_instances`,
+  `circular_pattern_instances`, `flatten_assembly`,
+  `assembly_mass_properties`, `assembly_bbox`, `tessellate_assembly`.
+- **Per-entity tolerances** on vertex/edge/face are clamped to
+  `>= MODEL_TOL_MM`, raised (never shrunk) on STEP import and `heal_body`,
+  and rejected by the validator when below the floor.
+- **`heal_body`** is the only repair path: sew vertices/open edges within
+  `SEW_TOL_MM` (default `1e-3` mm), drop slivers / zero-length edges, fix
+  inverted shells, return a structured `HealReport`. Modelling ops never
+  heal silently. `StepImportOptions.heal` defaults to `false`.
+- **Assemblies / instances** reference `BodyId` or `AssemblyId` plus a
+  `Transform3`. Geometry is not copied until `flatten_assembly`. Cyclic
+  instance graphs are `InvalidInput`. Mass, bbox, and tessellation apply
+  instance transforms; tessellation tags `instance_id` on face groups.
+- **Still no truck / OCCT Rust / Plasticity.** Editor backend remains OCCT.
+  WASM stays in `crates/cad-kernel-3d` (`wasm.rs`); there is no separate
+  `cad-kernel-3d-wasm` crate.
+
 ## WASM output
 
 - Script: `pnpm build:wasm3d`
 - Folder: `packages/cad-core/src/kernel3d/pkg/` (committed, like 2D)
-- Phase 6 WASM stays in the same folder (`cad_kernel_3d_bg.wasm`; i_overlay,
+- Phase 7 WASM stays in the same folder (`cad_kernel_3d_bg.wasm`; i_overlay,
   no rayon). No new Cargo dependencies.
 - Do **not** write into `packages/cad-core/src/kernel/pkg/`
 - Do **not** publish an npm package for the 3D WASM in this phase
@@ -303,9 +325,8 @@ is `InvalidInput`. STEP AP214/AP242 is Phase 4 (`docs/step-mapping.md`).
 
 ## API compatibility
 
-`API_VERSION = 6`. `kernel3d_capabilities()` lists Phase 1–5 operations plus
-loft / sweep / pipe / patch / bridge / extend / untrim / CV edits /
-continuity / project_curve / nurbs. Once a version is released, existing
+`API_VERSION = 7`. `kernel3d_capabilities()` lists Phase 1–6 operations plus
+heal_body and assembly/instance ops. Once a version is released, existing
 calls keep their meaning; new operations are added to the capability list.
 
 ## Layering

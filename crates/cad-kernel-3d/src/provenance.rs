@@ -82,6 +82,12 @@ pub enum FeatureRole {
     ThickenSide {
         source_edge_id: String,
     },
+    /// Named assembly (Phase 7). Geometry is referenced, not copied.
+    Assembly,
+    /// Placed instance inside an assembly.
+    Instance {
+        name: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -261,7 +261,8 @@ fn eval_export_import_step() {
         panic!("expected step file");
     };
     assert!(step.contains("EvalBox"));
-    let Response::StepImport { model, warnings: _ } = eval(Request::ImportStep { step }).unwrap()
+    let Response::StepImport { model, warnings: _ } =
+        eval(Request::ImportStep { step, options: None }).unwrap()
     else {
         panic!("expected step import");
     };

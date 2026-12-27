@@ -1,14 +1,14 @@
 //! Versioned kernel API: requests/results and error types.
 //!
-//! Phase 6 adds NURBS curves/surfaces, loft/sweep/pipe, surfacing tools, and
-//! STEP B-splines. Existing Phase 0–5 calls keep their meaning; the list is additive.
+//! Phase 7 adds explicit `heal_body`, per-entity tolerances, and assemblies.
+//! Existing Phase 0–6 calls keep their meaning; the list is additive.
 
 use serde::{Deserialize, Serialize};
 
-/// Kernel API version. `6` is Phase 6 (NURBS surfaces). Existing
-/// calls keep their meaning once a version is released; new calls are added
-/// additively.
-pub const API_VERSION: u32 = 6;
+/// Kernel API version. `7` is Phase 7 (heal / assemblies / per-entity
+/// tolerances). Existing calls keep their meaning once a version is released;
+/// new calls are added additively.
+pub const API_VERSION: u32 = 7;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KernelVersion {
@@ -108,7 +108,7 @@ pub fn version() -> KernelVersion {
     }
 }
 
-/// Operations this build supports. Phase 6: NURBS + loft/sweep/pipe + surfacing.
+/// Operations this build supports. Phase 7: heal + assemblies on top of Phase 6.
 pub fn capabilities() -> Vec<String> {
     [
         "extrude",
@@ -154,6 +154,17 @@ pub fn capabilities() -> Vec<String> {
         "continuity",
         "project_curve",
         "nurbs",
+        "heal_body",
+        "create_assembly",
+        "add_instance",
+        "remove_instance",
+        "transform_instance",
+        "linear_pattern_instances",
+        "circular_pattern_instances",
+        "flatten_assembly",
+        "assembly_mass_properties",
+        "assembly_bbox",
+        "tessellate_assembly",
     ]
     .into_iter()
     .map(str::to_string)
@@ -165,14 +176,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn version_is_phase_6() {
+    fn version_is_phase_7() {
         let v = version();
-        assert_eq!(v.api, 6);
+        assert_eq!(v.api, 7);
         assert_eq!(v.crate_version, "0.1.0");
     }
 
     #[test]
-    fn capabilities_list_phase_6_ops() {
+    fn capabilities_list_phase_7_ops() {
         let caps = capabilities();
         assert!(caps.contains(&"extrude".to_string()));
         assert!(caps.contains(&"revolve".to_string()));
@@ -193,5 +204,10 @@ mod tests {
         assert!(caps.contains(&"sweep".to_string()));
         assert!(caps.contains(&"pipe".to_string()));
         assert!(caps.contains(&"nurbs".to_string()));
+        assert!(caps.contains(&"heal_body".to_string()));
+        assert!(caps.contains(&"create_assembly".to_string()));
+        assert!(caps.contains(&"add_instance".to_string()));
+        assert!(caps.contains(&"flatten_assembly".to_string()));
+        assert!(caps.contains(&"tessellate_assembly".to_string()));
     }
 }

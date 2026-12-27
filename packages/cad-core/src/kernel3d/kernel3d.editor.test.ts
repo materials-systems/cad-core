@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Editor dispatcher against the committed cad-kernel-3d WASM (API_VERSION = 6).
+ * Editor dispatcher against the committed cad-kernel-3d WASM (API_VERSION = 7).
  * Excluded from `tsc` (`tsconfig.json`) — Node `fs`.
  */
 import { readFileSync } from "node:fs";
@@ -41,10 +41,10 @@ function boxArgs(featureId: string) {
   };
 }
 
-describe("editor rust-3d routing (WASM API 6)", () => {
-  it("WASM reports api version 6", () => {
+describe("editor rust-3d routing (WASM API 7)", () => {
+  it("WASM reports api version 7", () => {
     const v = asRecord(kernel3d_version());
-    expect(v.api).toBe(6);
+    expect(v.api).toBe(7);
   });
 
   it("routes extrude through kernel3d_eval when rust-3d is selected", async () => {

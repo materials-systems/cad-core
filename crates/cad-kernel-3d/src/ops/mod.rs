@@ -1,7 +1,9 @@
 //! Solid operations: extrude/revolve, general B-rep booleans, imprint / cut /
-//! split-body, STEP, Phase 5 finishing / direct-edit, and Phase 6 NURBS.
+//! split-body, STEP, Phase 5 finishing / direct-edit, Phase 6 NURBS, and
+//! Phase 7 heal / assemblies.
 
 pub mod analytic;
+pub mod assembly;
 pub mod boolean;
 pub mod builder;
 pub mod check;
@@ -15,6 +17,7 @@ pub mod pieces;
 pub mod poly2;
 pub mod profile;
 pub mod revolve;
+pub mod shape_heal;
 pub mod transform;
 
 use serde::{Deserialize, Serialize};
@@ -48,6 +51,21 @@ pub use heal::{
     remove_redundant_from_input, DeleteFaceInput, DraftFaceInput, OffsetEdgeInput,
     OffsetFaceLoopInput, RemoveRedundantInput,
 };
+pub use shape_heal::{
+    heal_body, heal_from_input, heal_model, raise_entity_tolerances, EdgeSew, HealBodyInput,
+    HealOptions, HealReport, HealResult, VertexMerge,
+};
+pub use assembly::{
+    add_instance, add_instance_from_input, assembly_bbox, assembly_mass_from_input,
+    assembly_mass_properties, circular_pattern_instances, circular_pattern_instances_from_input,
+    create_assembly, create_assembly_from_input, flatten_assembly, flatten_from_input,
+    instance_would_cycle, linear_pattern_instances, linear_pattern_instances_from_input,
+    remove_instance, remove_instance_from_input, tessellate_assembly, tessellate_assembly_from_input,
+    transform_instance, transform_instance_from_input, AddInstanceInput, AssemblyEdit,
+    AssemblyRefInput, CircularPatternInstancesInput, CreateAssemblyInput,
+    LinearPatternInstancesInput, RemoveInstanceInput, TessellateAssemblyInput,
+    TransformInstanceInput,
+};
 pub use mass::{mass_properties, MassProperties};
 pub use profile::{PolyLoop, PolyProfile, PolyProfileDto};
 pub use revolve::{revolve, revolve_from_input, RevolveInput};
@@ -62,8 +80,8 @@ pub use nurbs::{
     RaiseDegreeInput, RebuildInput, SweepInput, UntrimFaceInput,
 };
 
-/// Phase identifier. Phase 6 implements NURBS surfaces, loft/sweep/pipe, and STEP B-splines.
-pub const PHASE: u32 = 6;
+/// Phase identifier. Phase 7 adds explicit heal, per-entity tolerances, and assemblies.
+pub const PHASE: u32 = 7;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", content = "args", rename_all = "snake_case")]
@@ -130,7 +148,20 @@ pub enum Request {
     },
     ImportStep {
         step: String,
+        #[serde(default)]
+        options: Option<crate::exchange::StepImportOptions>,
     },
+    HealBody(HealBodyInput),
+    CreateAssembly(CreateAssemblyInput),
+    AddInstance(AddInstanceInput),
+    RemoveInstance(RemoveInstanceInput),
+    TransformInstance(TransformInstanceInput),
+    LinearPatternInstances(LinearPatternInstancesInput),
+    CircularPatternInstances(CircularPatternInstancesInput),
+    FlattenAssembly(AssemblyRefInput),
+    AssemblyMassProperties(AssemblyRefInput),
+    AssemblyBbox(AssemblyRefInput),
+    TessellateAssembly(TessellateAssemblyInput),
     Chamfer(ChamferInput),
     Fillet(FilletInput),
     Shell(ShellInput),
@@ -158,6 +189,11 @@ pub enum Request {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Response {
+    /// `{ model, body_id, report }` — unique fields so untagged serde wins
+    /// before [`Response::Model`].
+    Heal(HealResult),
+    /// `{ model, assembly_id?, instance_id? }`
+    Assembly(AssemblyEdit),
     /// `{ model, warnings }` — must stay before [`Response::Model`] so untagged
     /// serde does not drop the warnings field.
     StepImport {
@@ -297,13 +333,46 @@ pub fn eval(req: Request) -> Result<Response, KernelError> {
             let step = crate::exchange::export_step(&model, name.as_deref())?;
             Ok(Response::StepFile { step })
         }
-        Request::ImportStep { step } => {
-            let r = crate::exchange::import_step(&step)?;
+        Request::ImportStep { step, options } => {
+            let r = crate::exchange::import_step_with_options(
+                &step,
+                &options.unwrap_or_default(),
+            )?;
             Ok(Response::StepImport {
                 model: r.model,
                 warnings: r.warnings,
             })
         }
+        Request::HealBody(input) => Ok(Response::Heal(heal_from_input(&input)?)),
+        Request::CreateAssembly(input) => Ok(Response::Assembly(create_assembly_from_input(&input)?)),
+        Request::AddInstance(input) => Ok(Response::Assembly(add_instance_from_input(&input)?)),
+        Request::RemoveInstance(input) => {
+            Ok(Response::Assembly(remove_instance_from_input(&input)?))
+        }
+        Request::TransformInstance(input) => {
+            Ok(Response::Assembly(transform_instance_from_input(&input)?))
+        }
+        Request::LinearPatternInstances(input) => {
+            Ok(Response::Assembly(linear_pattern_instances_from_input(&input)?))
+        }
+        Request::CircularPatternInstances(input) => {
+            Ok(Response::Assembly(circular_pattern_instances_from_input(
+                &input,
+            )?))
+        }
+        Request::FlattenAssembly(input) => Ok(Response::Model {
+            model: flatten_from_input(&input)?,
+        }),
+        Request::AssemblyMassProperties(input) => {
+            Ok(Response::Mass(assembly_mass_from_input(&input)?))
+        }
+        Request::AssemblyBbox(input) => {
+            let mass = assembly_mass_from_input(&input)?;
+            Ok(Response::Mass(mass))
+        }
+        Request::TessellateAssembly(input) => Ok(Response::Mesh {
+            mesh: tessellate_assembly_from_input(&input)?,
+        }),
         Request::Chamfer(input) => Ok(Response::Edit(chamfer_from_input(&input)?)),
         Request::Fillet(input) => Ok(Response::Edit(fillet_from_input(&input)?)),
         Request::Shell(input) => Ok(Response::Edit(shell_from_input(&input)?)),

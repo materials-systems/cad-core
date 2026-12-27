@@ -2,7 +2,7 @@
  * Editor 3D kernel backend slot.
  *
  * OCCT remains the default. `"rust-3d"` is an opt-in experimental path that
- * routes supported ops through `cad-kernel-3d` WASM (`API_VERSION = 6`) and
+ * routes supported ops through `cad-kernel-3d` WASM (`API_VERSION = 7`) and
  * falls back to OCCT on `Unsupported` / `NotImplemented`.
  *
  * Preference is session UI state (localStorage), not a document field, so
@@ -18,7 +18,7 @@ export const DEFAULT_KERNEL_3D_BACKEND: Kernel3dBackendId = "occt";
 export const KERNEL_3D_BACKEND_STORAGE_KEY = "cad-kernel-3d-backend";
 
 /** Must match `cad_kernel_3d::API_VERSION`. */
-export const RUST_3D_API_VERSION = 6;
+export const RUST_3D_API_VERSION = 7;
 
 const HASH_SUFFIX = ":k3d:rust-3d";
 

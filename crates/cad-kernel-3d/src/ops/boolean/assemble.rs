@@ -38,10 +38,19 @@ pub struct FacePiece {
 }
 
 pub fn assemble_pieces(pieces: &[FacePiece], as_sheet: bool) -> Result<Model, KernelError> {
+    assemble_pieces_snap(pieces, as_sheet, MODEL_TOL_MM * 20.0)
+}
+
+pub(crate) fn assemble_pieces_snap(
+    pieces: &[FacePiece],
+    as_sheet: bool,
+    snap: f64,
+) -> Result<Model, KernelError> {
     if pieces.is_empty() {
         return Err(KernelError::boolean_failed("boolean result is empty"));
     }
-    let pieces = insert_t_junctions(pieces);
+    let snap = snap.max(MODEL_TOL_MM);
+    let pieces = insert_t_junctions(pieces, snap);
     let mut b = ModelBuilder::new();
     let mut verts: Vec<(Point3, crate::topo::VertexId)> = Vec::new();
 
@@ -51,7 +60,7 @@ pub fn assemble_pieces(pieces: &[FacePiece], as_sheet: bool) -> Result<Model, Ke
                   prov: Provenance|
      -> crate::topo::VertexId {
         for (q, id) in verts.iter() {
-            if points_equal(*q, p, MODEL_TOL_MM * 20.0) {
+            if points_equal(*q, p, snap) {
                 return *id;
             }
         }
@@ -142,8 +151,7 @@ pub fn assemble_pieces(pieces: &[FacePiece], as_sheet: bool) -> Result<Model, Ke
 
 /// If a vertex of one piece lies in the interior of another piece's edge,
 /// split that edge so neighbouring faces share vertices (T-junctions).
-fn insert_t_junctions(pieces: &[FacePiece]) -> Vec<FacePiece> {
-    let snap = MODEL_TOL_MM * 20.0;
+fn insert_t_junctions(pieces: &[FacePiece], snap: f64) -> Vec<FacePiece> {
     let mut pts: Vec<Point3> = Vec::new();
     for p in pieces {
         for e in p.outer.iter().chain(p.holes.iter().flatten()) {
