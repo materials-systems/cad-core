@@ -102,6 +102,7 @@ function applyGroups(
   faceGroups: Int32Array,
   colorOf: (faceKey: string) => string,
   pbr?: MaterialPbr,
+  faceKeys?: string[],
 ): THREE.MeshPhysicalMaterial[] {
   geo.clearGroups();
   const index = new Map<string, number>();
@@ -118,8 +119,9 @@ function applyGroups(
   const nTri = geo.index ? Math.floor(geo.index.count / 3) : 0;
   forEachFaceGroup(
     faceGroups,
-    (triStart, triCount, hash) => {
-      const faceKey = faceKeyFromHash(hash);
+    (triStart, triCount, hash, groupIndex) => {
+      const faceKey =
+        (faceKeys && faceKeys[groupIndex]) || faceKeyFromHash(hash);
       geo.addGroup(triStart * 3, triCount * 3, matFor(colorOf(faceKey)));
     },
     nTri,
@@ -146,7 +148,11 @@ export function paintSolidMesh(
     return;
   }
   const groups = mesh.userData.faceGroups as Int32Array | undefined;
-  const known = knownFaceKeysFromGroups(groups);
+  const faceKeys = mesh.userData.faceKeys as string[] | undefined;
+  const known =
+    faceKeys && faceKeys.length > 0
+      ? new Set(faceKeys)
+      : knownFaceKeysFromGroups(groups);
   if (!groups || groups.length < 3) {
     mesh.geometry.clearGroups();
     assignMaterials(mesh, makePhysical(cssHexToNumber(body), false, pbr));
@@ -169,6 +175,7 @@ export function paintSolidMesh(
     groups,
     (faceKey) => faceDisplayHex(doc, featureId, faceKey, known),
     pbr,
+    faceKeys,
   );
   assignMaterials(
     mesh,

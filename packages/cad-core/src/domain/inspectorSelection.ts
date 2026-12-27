@@ -42,6 +42,7 @@ export type MeshLike = {
   positions: ArrayLike<number>;
   indices?: ArrayLike<number>;
   faceGroups?: Int32Array;
+  faceKeys?: string[];
 };
 
 export type BodyMass = { volumeMm3: number; areaMm2: number };
@@ -228,7 +229,11 @@ export function unionBoundsSizeMm(
   return { x: maxX - minX, y: maxY - minY, z: maxZ - minZ };
 }
 
-export function faceCountFromGroups(faceGroups?: Int32Array | null): number | null {
+export function faceCountFromGroups(
+  faceGroups?: Int32Array | null,
+  faceKeys?: string[] | null,
+): number | null {
+  if (faceKeys && faceKeys.length > 0) return new Set(faceKeys).size;
   if (!faceGroups || faceGroups.length < 3) return null;
   const keys = new Set<string>();
   for (let i = 0; i + 2 < faceGroups.length; i += 3) {
@@ -242,14 +247,19 @@ export function faceAreaFromMesh(mesh: MeshLike, faceKey: string): number | null
   const idx = mesh.indices;
   const pos = mesh.positions;
   if (!groups || !idx || pos.length < 9) return null;
-  const want = Number(faceKey) >>> 0;
+  const want = Number(faceKey);
+  const wantHash = Number.isFinite(want) ? want >>> 0 : null;
   let area = 0;
   let any = false;
   const nTri = idx ? Math.floor(idx.length / 3) : 0;
   forEachFaceGroup(
     groups,
-    (triStart, triCount, hash) => {
-    if ((hash >>> 0) !== want) return;
+    (triStart, triCount, hash, groupIndex) => {
+    const key = mesh.faceKeys?.[groupIndex];
+    const match =
+      (key != null && key === faceKey) ||
+      (wantHash != null && (hash >>> 0) === wantHash);
+    if (!match) return;
     for (let t = 0; t < triCount; t++) {
       const base = (triStart + t) * 3;
       const ia = idx[base]!,
@@ -356,7 +366,9 @@ export function inspectBody(
     volumeMm3: mass?.volumeMm3 ?? null,
     areaMm2: mass?.areaMm2 ?? null,
     bboxMm: mesh ? meshAabbMm(mesh) : null,
-    faceCount: mesh ? faceCountFromGroups(mesh.faceGroups) : null,
+    faceCount: mesh
+      ? faceCountFromGroups(mesh.faceGroups, mesh.faceKeys)
+      : null,
     color,
     colorIsCustom: !!custom,
     material,

@@ -14,6 +14,9 @@ pub struct MeshBuffers {
     pub indices: Vec<u32>,
     pub face_groups: Vec<FaceGroup>,
     pub edge_polylines: Vec<EdgePolyline>,
+    /// Vertex positions with provenance ids (native picking).
+    #[serde(default)]
+    pub vertices: Vec<VertexPosition>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -30,6 +33,15 @@ pub struct FaceGroup {
 pub struct EdgePolyline {
     pub positions: Vec<f32>,
     pub edge_id: EntityId,
+    /// Set when tessellating an assembly instance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_id: Option<EntityId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VertexPosition {
+    pub position: [f32; 3],
+    pub vertex_id: EntityId,
     /// Set when tessellating an assembly instance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instance_id: Option<EntityId>,
@@ -92,6 +104,14 @@ pub fn tessellate(model: &Model, opts: TessellateOptions) -> Result<MeshBuffers,
         mesh.edge_polylines.push(EdgePolyline {
             positions,
             edge_id: edge.stable_id.clone(),
+            instance_id: None,
+        });
+    }
+    for vertex in &model.vertices {
+        let p = vertex.point;
+        mesh.vertices.push(VertexPosition {
+            position: [p[0] as f32, p[1] as f32, p[2] as f32],
+            vertex_id: vertex.stable_id.clone(),
             instance_id: None,
         });
     }

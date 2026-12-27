@@ -238,6 +238,11 @@ fn tessellation_has_face_groups_and_edge_polylines() {
         assert!(e.edge_id.as_str().starts_with("e:feat/"));
         assert_eq!(e.positions.len(), 6);
     }
+    assert_eq!(mesh.vertices.len(), m.vertices.len());
+    for v in &mesh.vertices {
+        assert!(v.vertex_id.as_str().starts_with("v:feat/"));
+        assert!(v.position.iter().all(|c| c.is_finite()));
+    }
 }
 
 #[test]

@@ -4,11 +4,34 @@ import { entityToProfile, flatToProfile, profileToFlat } from "../domain/profile
 import type { BooleanOp } from "../kernel/booleanFallback";
 import { workerKernel } from "../kernel/workerClient";
 
+/** Edge polyline with optional Rust 3D provenance id. */
+export type MeshEdgePolyline = {
+  edgeKey: string;
+  positions: Float32Array;
+  edgeIndex: number;
+};
+
+/** Vertex with optional Rust 3D provenance id. */
+export type MeshVertex = {
+  vertexKey: string;
+  position: [number, number, number];
+  vertexIndex: number;
+};
+
 export type MeshBuffers = {
   positions: Float32Array;
   indices: Uint32Array;
   /** OCCT meshShape face groups: [triStart, triCount, faceHash] triples. */
   faceGroups?: Int32Array;
+  /**
+   * Provenance ids aligned 1:1 with `faceGroups` triples (Rust 3D tessellator).
+   * Face picking uses these strings as `faceKey` instead of OCCT hashes.
+   */
+  faceKeys?: string[];
+  /** Edge polylines with provenance ids (Rust 3D). */
+  edgePolylines?: MeshEdgePolyline[];
+  /** Vertex positions with provenance ids (Rust 3D). */
+  vertices?: MeshVertex[];
 };
 
 export type SolidMode = "extrude" | "revolve";

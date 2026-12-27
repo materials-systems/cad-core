@@ -137,10 +137,13 @@ export function pickItemsInRegion(
           groups[i + 1]! * 3,
           mats.length - 1,
         );
+        const faceKeys = mesh.userData.faceKeys as string[] | undefined;
+        const groupIndex = i / 3;
         idOf.set(id, {
           kind: "face",
           featureId,
-          faceKey: faceKeyFromHash(groups[i + 2]!),
+          faceKey:
+            faceKeys?.[groupIndex] ?? faceKeyFromHash(groups[i + 2]!),
         });
       }
       if (mats.length === 0) continue;

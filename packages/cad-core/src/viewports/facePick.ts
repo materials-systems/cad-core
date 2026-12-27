@@ -1,10 +1,9 @@
 import * as THREE from "three";
 import {
-  faceHashForTriangle,
-  faceKeyFromHash,
   forEachFaceGroup,
   type FaceRef,
 } from "../domain/topology";
+import { faceRefFromMeshHit, trianglesForFaceKey } from "../kernel3d/pick";
 
 const FACE_HIGHLIGHT = 0x3b82f6;
 const FACE_PLANAR = 0x22c55e;
@@ -17,11 +16,9 @@ export function faceRefFromHit(
   featureId: string,
   faceGroups: Int32Array | undefined,
   triangleIndex: number | undefined,
+  faceKeys?: string[],
 ): FaceRef | null {
-  if (triangleIndex == null || triangleIndex < 0) return null;
-  const hash = faceHashForTriangle(faceGroups, triangleIndex);
-  if (hash == null) return null;
-  return { featureId, faceKey: faceKeyFromHash(hash) };
+  return faceRefFromMeshHit(featureId, faceGroups, triangleIndex, faceKeys);
 }
 
 /** Triangle indices belonging to one face hash. */
@@ -29,8 +26,16 @@ export function trianglesForFaceHash(
   faceGroups: Int32Array | undefined,
   faceHash: number,
   triangleCount?: number,
+  faceKeys?: string[],
 ): number[] {
   if (!faceGroups) return [];
+  if (faceKeys && faceKeys.length > 0) {
+    return trianglesForFaceKey(
+      { faceGroups, faceKeys },
+      String(faceHash >>> 0),
+      triangleCount,
+    );
+  }
   const want = faceHash >>> 0;
   const out: number[] = [];
   forEachFaceGroup(
@@ -52,11 +57,15 @@ export function buildFaceHighlightMesh(
   planar: boolean,
   kind: FaceHighlightKind = "selected",
 ): THREE.Mesh | null {
-  const hash = Number(faceKey);
-  if (!Number.isFinite(hash)) return null;
+  const faceKeys = source.userData.faceKeys as string[] | undefined;
   const idxAttr = source.geometry.getIndex();
   const nTri = idxAttr ? Math.floor(idxAttr.count / 3) : undefined;
-  const tris = trianglesForFaceHash(faceGroups, hash >>> 0, nTri);
+  const tris =
+    faceKeys && faceKeys.length > 0
+      ? trianglesForFaceKey({ faceGroups, faceKeys }, faceKey, nTri)
+      : Number.isFinite(Number(faceKey))
+        ? trianglesForFaceHash(faceGroups, Number(faceKey) >>> 0, nTri)
+        : [];
   if (tris.length === 0) return null;
   const pos = source.geometry.getAttribute("position");
   const idx = source.geometry.getIndex();

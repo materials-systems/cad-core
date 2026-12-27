@@ -96,9 +96,15 @@ import {
 import {
   createRebuildKernelCtx,
   rustActive,
+  rustBridgeToOcct,
   type RebuildKernelCtx,
+  type RustSolid,
 } from "../kernel3d/dispatcher";
-import { setLastRustModels } from "../kernel3d/rust3dClient";
+import { rustEdgesToPickPolylines } from "../kernel3d/pick";
+import {
+  rustMassProperties,
+  setLastRustModels,
+} from "../kernel3d/rust3dClient";
 import {
   extrudeExtent,
   loftProfileForSketch,
@@ -112,6 +118,8 @@ import {
   rustLinearPattern,
   rustLoft,
   rustMirror,
+  rustMoveEdge,
+  rustOffsetFace,
   rustPipe,
   rustRevolve,
   rustShell,
@@ -791,14 +799,24 @@ export async function rebuildFeatureSolids(
 
   let pickEdges: OcctEdgePolyline[] | null = null;
   if (pickSourceFeatureId) {
-    const src = shapes.get(pickSourceFeatureId);
-    if (src) {
-      pickEdges = await occtEdgePolylines(src);
-      if (pickEdges && pickEdges.length > 0) {
-        edgeCounts[pickSourceFeatureId] = Math.max(
-          edgeCounts[pickSourceFeatureId] ?? 0,
-          pickEdges.length,
-        );
+    const rustSolid = out.find((s) => s.featureId === pickSourceFeatureId);
+    const rustPick = rustEdgesToPickPolylines(rustSolid?.mesh.edgePolylines);
+    if (rustPick.length > 0) {
+      pickEdges = rustPick;
+      edgeCounts[pickSourceFeatureId] = Math.max(
+        edgeCounts[pickSourceFeatureId] ?? 0,
+        rustPick.length,
+      );
+    } else {
+      const src = shapes.get(pickSourceFeatureId);
+      if (src) {
+        pickEdges = await occtEdgePolylines(src);
+        if (pickEdges && pickEdges.length > 0) {
+          edgeCounts[pickSourceFeatureId] = Math.max(
+            edgeCounts[pickSourceFeatureId] ?? 0,
+            pickEdges.length,
+          );
+        }
       }
     }
   }
@@ -817,29 +835,37 @@ export async function rebuildFeatureSolids(
     const id = lastGoodSolidId(
       doc,
       terminalId,
-      (fid) => shapes.has(fid) && out.some((s) => s.featureId === fid),
+      (fid) =>
+        (shapes.has(fid) || ctx.rustModels.has(fid)) &&
+        out.some((s) => s.featureId === fid),
     );
     if (!id || usedBodyIds.has(id)) continue;
     usedBodyIds.add(id);
     const shape = shapes.get(id);
     const solid = out.find((s) => s.featureId === id);
-    if (!shape || !solid) continue;
-    namedSolids.push({
-      featureId: id,
-      name: uniqueSolidName(solid.label, i, usedNames),
-      shape,
-      mesh: solid.mesh,
-    });
+    if (!solid) continue;
+    const name = uniqueSolidName(solid.label, i, usedNames);
+    if (shape) {
+      namedSolids.push({
+        featureId: id,
+        name,
+        shape,
+        mesh: solid.mesh,
+      });
+    }
   }
   setLastOcctSolids(namedSolids);
   setLastRustModels(
-    namedSolids
-      .filter((s) => ctx.rustModels.has(s.featureId))
-      .map((s) => ({
-        featureId: s.featureId,
-        name: s.name,
-        model: ctx.rustModels.get(s.featureId)!,
-      })),
+    [...usedBodyIds]
+      .filter((id) => ctx.rustModels.has(id))
+      .map((featureId, i) => {
+        const solid = out.find((s) => s.featureId === featureId);
+        return {
+          featureId,
+          name: solid?.label ?? `solid_${i + 1}`,
+          model: ctx.rustModels.get(featureId)!,
+        };
+      }),
   );
   let volumeMm3 = 0;
   let areaMm2 = 0;
@@ -854,6 +880,18 @@ export async function rebuildFeatureSolids(
     bodies += 1;
     massId = named.featureId;
     bodyMassById[named.featureId] = m;
+  }
+  for (const id of usedBodyIds) {
+    if (bodyMassById[id]) continue;
+    const model = ctx.rustModels.get(id);
+    if (!model) continue;
+    const m = await rustMassProperties(model);
+    if (!m) continue;
+    volumeMm3 += m.volumeMm3;
+    areaMm2 += m.areaMm2;
+    bodies += 1;
+    massId = id;
+    bodyMassById[id] = m;
   }
   if (bodies > 0 && massId) {
     massProps = { featureId: massId, volumeMm3, areaMm2, bodies };
@@ -955,6 +993,37 @@ function engineStatusMessage(
           : "Mesh";
   if (warning) return `${tag} · ${warning}`;
   return engine === "mesh" ? "Mesh fallback" : tag;
+}
+
+function recordRustShape(
+  shapes: Map<string, ShapeHandle>,
+  featureId: string,
+  rust: Pick<RustSolid, "shape">,
+): void {
+  if (rust.shape) shapes.set(featureId, rust.shape);
+}
+
+async function rustSourceModel(
+  ctx: RebuildKernelCtx,
+  shapes: Map<string, ShapeHandle>,
+  featureId: string,
+): Promise<unknown | null> {
+  return rustModelForShape(ctx, featureId, shapes.get(featureId));
+}
+
+async function occtSourceShape(
+  ctx: RebuildKernelCtx,
+  shapes: Map<string, ShapeHandle>,
+  featureId: string,
+): Promise<ShapeHandle | undefined> {
+  const existing = shapes.get(featureId);
+  if (existing) return existing;
+  const bridged = await rustBridgeToOcct(ctx, featureId);
+  if (bridged) {
+    shapes.set(featureId, bridged);
+    return bridged;
+  }
+  return undefined;
 }
 
 function rustBuilt(
@@ -1087,7 +1156,7 @@ async function solidFromRegionExtrude(
         targetModel: targetModel ?? undefined,
       });
       if (rust) {
-        shapes.set(f.id, rust.shape);
+        recordRustShape(shapes, f.id, rust);
         const warning = formatRegionProblems(problems);
         return {
           ...rustBuilt(f, hash, rust),
@@ -1176,7 +1245,7 @@ async function solidFromFeatureDetailed(
         extent: { kind: "blind", depth, offset: z0 },
       });
       if (rust) {
-        shapes.set(f.id, rust.shape);
+        recordRustShape(shapes, f.id, rust);
         return rustBuilt(f, hash, rust);
       }
     }
@@ -1256,7 +1325,7 @@ async function solidFromFeatureDetailed(
         angleDeg: f.angleDeg,
       });
       if (rust) {
-        shapes.set(f.id, rust.shape);
+        recordRustShape(shapes, f.id, rust);
         return rustBuilt(f, hash, rust);
       }
     }
@@ -1311,13 +1380,9 @@ async function solidFromFeatureDetailed(
   }
 
   if (f.kind === "fillet") {
-    const src = shapes.get(f.sourceFeatureId);
-    if (!src) {
-      return { solid: null, error: "Missing source solid (rebuild failed upstream)" };
-    }
     const radius = resolveMm(doc, f.radiusMm, f.radiusParamId);
     if (rustActive(ctx)) {
-      const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+      const model = await rustSourceModel(ctx, shapes, f.sourceFeatureId);
       if (model) {
         const rust = await rustFillet(ctx, {
           featureId: f.id,
@@ -1326,10 +1391,14 @@ async function solidFromFeatureDetailed(
           edgeIndices: f.edgeIndices,
         });
         if (rust) {
-          shapes.set(f.id, rust.shape);
+          recordRustShape(shapes, f.id, rust);
           return rustBuilt(f, hash, rust);
         }
       }
+    }
+    const src = await occtSourceShape(ctx, shapes, f.sourceFeatureId);
+    if (!src) {
+      return { solid: null, error: "Missing source solid (rebuild failed upstream)" };
     }
     const result = await occtFilletEdges(src, radius, f.edgeIndices);
     if (!result) return { solid: null, error: "OCCT fillet failed" };
@@ -1348,13 +1417,9 @@ async function solidFromFeatureDetailed(
   }
 
   if (f.kind === "chamfer") {
-    const src = shapes.get(f.sourceFeatureId);
-    if (!src) {
-      return { solid: null, error: "Missing source solid (rebuild failed upstream)" };
-    }
     const dist = resolveMm(doc, f.distanceMm, f.distanceParamId);
     if (rustActive(ctx)) {
-      const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+      const model = await rustSourceModel(ctx, shapes, f.sourceFeatureId);
       if (model) {
         const rust = await rustChamfer(ctx, {
           featureId: f.id,
@@ -1363,10 +1428,14 @@ async function solidFromFeatureDetailed(
           edgeIndices: f.edgeIndices,
         });
         if (rust) {
-          shapes.set(f.id, rust.shape);
+          recordRustShape(shapes, f.id, rust);
           return rustBuilt(f, hash, rust);
         }
       }
+    }
+    const src = await occtSourceShape(ctx, shapes, f.sourceFeatureId);
+    if (!src) {
+      return { solid: null, error: "Missing source solid (rebuild failed upstream)" };
     }
     const result = await occtChamferEdges(src, dist, f.edgeIndices);
     if (!result) return { solid: null, error: "OCCT chamfer failed" };
@@ -1390,8 +1459,8 @@ async function solidFromFeatureDetailed(
       const count = Math.max(2, Math.round(f.count ?? f.countX) || 2);
       const angleDeg = f.angleDeg ?? 360;
       const axis = f.axis === "x" || f.axis === "y" || f.axis === "z" ? f.axis : "z";
-      if (src && rustActive(ctx)) {
-        const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+      if (rustActive(ctx)) {
+        const model = await rustSourceModel(ctx, shapes, f.sourceFeatureId);
         if (model) {
           const rust = await rustCircularPattern(ctx, {
             featureId: f.id,
@@ -1401,13 +1470,15 @@ async function solidFromFeatureDetailed(
             axis,
           });
           if (rust) {
-            shapes.set(f.id, rust.shape);
+            recordRustShape(shapes, f.id, rust);
             return rustBuilt(f, hash, rust);
           }
         }
       }
-      if (src) {
-        const result = await occtCircularPattern(src, count, angleDeg, axis);
+      const occtSrc =
+        src ?? (await occtSourceShape(ctx, shapes, f.sourceFeatureId));
+      if (occtSrc) {
+        const result = await occtCircularPattern(occtSrc, count, angleDeg, axis);
         if (result) {
           shapes.set(f.id, result.shape);
           return withRustFallbackWarning(ctx, {
@@ -1445,8 +1516,8 @@ async function solidFromFeatureDetailed(
     }
     const sx = resolveMm(doc, f.spacingXMm, f.spacingXParamId);
     const sy = resolveMm(doc, f.spacingYMm, f.spacingYParamId);
-    if (src && rustActive(ctx)) {
-      const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+    if (rustActive(ctx)) {
+      const model = await rustSourceModel(ctx, shapes, f.sourceFeatureId);
       if (model) {
         const rust = await rustLinearPattern(ctx, {
           featureId: f.id,
@@ -1457,14 +1528,16 @@ async function solidFromFeatureDetailed(
           spacingY: sy,
         });
         if (rust) {
-          shapes.set(f.id, rust.shape);
+          recordRustShape(shapes, f.id, rust);
           return rustBuilt(f, hash, rust);
         }
       }
     }
-    if (src) {
+    const linearSrc =
+      src ?? (await occtSourceShape(ctx, shapes, f.sourceFeatureId));
+    if (linearSrc) {
       const result = await occtLinearPattern(
-        src,
+        linearSrc,
         f.countX,
         f.countY,
         sx,
@@ -1513,8 +1586,24 @@ async function solidFromFeatureDetailed(
   }
 
   if (f.kind === "boolean") {
-    const a = shapes.get(f.aFeatureId);
-    const b = shapes.get(f.bFeatureId);
+    if (rustActive(ctx)) {
+      const am = await rustSourceModel(ctx, shapes, f.aFeatureId);
+      const bm = await rustSourceModel(ctx, shapes, f.bFeatureId);
+      if (am && bm) {
+        const rust = await rustBoolean(ctx, {
+          featureId: f.id,
+          op: f.op,
+          a: am,
+          b: bm,
+        });
+        if (rust) {
+          recordRustShape(shapes, f.id, rust);
+          return rustBuilt(f, hash, rust);
+        }
+      }
+    }
+    const a = await occtSourceShape(ctx, shapes, f.aFeatureId);
+    const b = await occtSourceShape(ctx, shapes, f.bFeatureId);
     if (!a || !b) {
       return {
         solid: null,
@@ -1524,22 +1613,6 @@ async function solidFromFeatureDetailed(
             ? "Missing boolean input A"
             : "Missing boolean input B",
       };
-    }
-    if (rustActive(ctx)) {
-      const am = await rustModelForShape(ctx, f.aFeatureId, a);
-      const bm = await rustModelForShape(ctx, f.bFeatureId, b);
-      if (am && bm) {
-        const rust = await rustBoolean(ctx, {
-          featureId: f.id,
-          op: f.op,
-          a: am,
-          b: bm,
-        });
-        if (rust) {
-          shapes.set(f.id, rust.shape);
-          return rustBuilt(f, hash, rust);
-        }
-      }
     }
     const result = await occtBooleanShapes(f.op, a, b);
     if (!result) return { solid: null, error: `OCCT ${f.op} failed` };
@@ -1577,7 +1650,7 @@ async function solidFromFeatureDetailed(
         ruled: f.ruled,
       });
       if (rust) {
-        shapes.set(f.id, rust.shape);
+        recordRustShape(shapes, f.id, rust);
         return rustBuilt(f, hash, rust);
       }
     }
@@ -1611,7 +1684,7 @@ async function solidFromFeatureDetailed(
           path: pathToWorld(path.path, path.plane, path.offsetMm, path.frame),
         });
         if (rust) {
-          shapes.set(f.id, rust.shape);
+          recordRustShape(shapes, f.id, rust);
           return rustBuilt(f, hash, rust);
         }
       }
@@ -1649,7 +1722,7 @@ async function solidFromFeatureDetailed(
         radius,
       });
       if (rust) {
-        shapes.set(f.id, rust.shape);
+        recordRustShape(shapes, f.id, rust);
         return rustBuilt(f, hash, rust);
       }
     }
@@ -1676,15 +1749,8 @@ async function solidFromFeatureDetailed(
   }
 
   if (f.kind === "mirror") {
-    const src = shapes.get(f.sourceFeatureId);
-    if (!src) {
-      return {
-        solid: null,
-        error: "Missing source solid for mirror",
-      };
-    }
     if (rustActive(ctx)) {
-      const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+      const model = await rustSourceModel(ctx, shapes, f.sourceFeatureId);
       if (model) {
         const rust = await rustMirror(ctx, {
           featureId: f.id,
@@ -1692,10 +1758,17 @@ async function solidFromFeatureDetailed(
           plane: f.plane,
         });
         if (rust) {
-          shapes.set(f.id, rust.shape);
+          recordRustShape(shapes, f.id, rust);
           return rustBuilt(f, hash, rust);
         }
       }
+    }
+    const src = await occtSourceShape(ctx, shapes, f.sourceFeatureId);
+    if (!src) {
+      return {
+        solid: null,
+        error: "Missing source solid for mirror",
+      };
     }
     const result = await occtMirrorShape(src, f.plane);
     if (!result) return { solid: null, error: "OCCT mirror failed" };
@@ -1712,11 +1785,9 @@ async function solidFromFeatureDetailed(
   }
 
   if (f.kind === "shell") {
-    const src = shapes.get(f.sourceFeatureId);
-    if (!src) return { solid: null, error: "Missing source solid for shell" };
     const t = resolveMm(doc, f.thicknessMm, f.thicknessParamId);
     if (rustActive(ctx)) {
-      const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+      const model = await rustSourceModel(ctx, shapes, f.sourceFeatureId);
       if (model) {
         const rust = await rustShell(ctx, {
           featureId: f.id,
@@ -1724,13 +1795,16 @@ async function solidFromFeatureDetailed(
           thickness: t,
           direction: f.direction === "outward" ? "outward" : "inward",
           faceIndices: f.faceIndices,
+          openFaceKeys: f.openFaceKeys,
         });
         if (rust) {
-          shapes.set(f.id, rust.shape);
+          recordRustShape(shapes, f.id, rust);
           return rustBuilt(f, hash, rust);
         }
       }
     }
+    const src = await occtSourceShape(ctx, shapes, f.sourceFeatureId);
+    if (!src) return { solid: null, error: "Missing source solid for shell" };
     const result = await occtShellSolid(src, t, {
       faceIndices: f.faceIndices,
       openFaceKeys: f.openFaceKeys,
@@ -1755,11 +1829,9 @@ async function solidFromFeatureDetailed(
   }
 
   if (f.kind === "thicken") {
-    const src = shapes.get(f.sourceFeatureId);
-    if (!src) return { solid: null, error: "Missing source solid for thicken" };
     const d = resolveMm(doc, f.distanceMm, f.distanceParamId);
     if (rustActive(ctx)) {
-      const model = await rustModelForShape(ctx, f.sourceFeatureId, src);
+      const model = await rustSourceModel(ctx, shapes, f.sourceFeatureId);
       if (model) {
         const rust = await rustThicken(ctx, {
           featureId: f.id,
@@ -1767,11 +1839,13 @@ async function solidFromFeatureDetailed(
           distance: d,
         });
         if (rust) {
-          shapes.set(f.id, rust.shape);
+          recordRustShape(shapes, f.id, rust);
           return rustBuilt(f, hash, rust);
         }
       }
     }
+    const src = await occtSourceShape(ctx, shapes, f.sourceFeatureId);
+    if (!src) return { solid: null, error: "Missing source solid for thicken" };
     const result = await occtOffsetSolid(src, d);
     if (!result) return { solid: null, error: "OCCT thicken failed" };
     shapes.set(f.id, result.shape);
@@ -1787,7 +1861,7 @@ async function solidFromFeatureDetailed(
   }
 
   if (f.kind === "draft") {
-    const src = shapes.get(f.sourceFeatureId);
+    const src = await occtSourceShape(ctx, shapes, f.sourceFeatureId);
     if (!src) return { solid: null, error: "Missing source solid for draft" };
     const result = await occtDraftSolid(src, f.angleDeg, f.direction);
     if (!result) return { solid: null, error: "OCCT draft failed" };
@@ -1804,7 +1878,7 @@ async function solidFromFeatureDetailed(
   }
 
   if (f.kind === "hole") {
-    const src = shapes.get(f.sourceFeatureId);
+    const src = await occtSourceShape(ctx, shapes, f.sourceFeatureId);
     if (!src) return { solid: null, error: "Missing source solid for hole" };
     const dia = resolveMm(doc, f.diameterMm, f.diameterParamId);
     const depth = resolveMm(doc, f.depthMm, f.depthParamId);
@@ -1837,11 +1911,26 @@ async function solidFromFeatureDetailed(
   }
 
   if (f.kind === "faceOffset") {
-    const src = shapes.get(f.sourceFeatureId);
+    const distanceMm = resolveMm(doc, f.distanceMm, f.distanceParamId);
+    if (rustActive(ctx) && f.faceKey) {
+      const model = await rustSourceModel(ctx, shapes, f.sourceFeatureId);
+      if (model) {
+        const rust = await rustOffsetFace(ctx, {
+          featureId: f.id,
+          model,
+          faceKey: f.faceKey,
+          distance: distanceMm,
+        });
+        if (rust) {
+          recordRustShape(shapes, f.id, rust);
+          return rustBuilt(f, hash, rust);
+        }
+      }
+    }
+    const src = await occtSourceShape(ctx, shapes, f.sourceFeatureId);
     if (!src) {
       return { solid: null, error: "Missing source solid for face offset" };
     }
-    const distanceMm = resolveMm(doc, f.distanceMm, f.distanceParamId);
     const result = await occtOffsetFace(src, {
       faceKey: f.faceKey,
       faceIndex: f.faceIndex,
@@ -1863,7 +1952,22 @@ async function solidFromFeatureDetailed(
   }
 
   if (f.kind === "edgeMove") {
-    const src = shapes.get(f.sourceFeatureId);
+    if (rustActive(ctx) && f.edgeKey) {
+      const model = await rustSourceModel(ctx, shapes, f.sourceFeatureId);
+      if (model) {
+        const rust = await rustMoveEdge(ctx, {
+          featureId: f.id,
+          model,
+          edgeKey: f.edgeKey,
+          translation: [f.deltaXMm, f.deltaYMm, f.deltaZMm],
+        });
+        if (rust) {
+          recordRustShape(shapes, f.id, rust);
+          return rustBuilt(f, hash, rust);
+        }
+      }
+    }
+    const src = await occtSourceShape(ctx, shapes, f.sourceFeatureId);
     if (!src) {
       return { solid: null, error: "Missing source solid for edge move" };
     }
@@ -1888,7 +1992,7 @@ async function solidFromFeatureDetailed(
   }
 
   if (f.kind === "imprint") {
-    const src = shapes.get(f.sourceFeatureId);
+    const src = await occtSourceShape(ctx, shapes, f.sourceFeatureId);
     if (!src) {
       return { solid: null, error: "Missing source solid for imprint" };
     }
@@ -1954,7 +2058,7 @@ async function solidFromFeatureDetailed(
       const supportRefs = f.supportFaces ?? [];
       const supports = [];
       for (const ref of supportRefs) {
-        const src = shapes.get(ref.featureId);
+        const src = await occtSourceShape(ctx, shapes, ref.featureId);
         if (!src) {
           return {
             solid: null,
