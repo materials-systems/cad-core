@@ -140,6 +140,12 @@ import {
 } from "../tools/transformEntities";
 import { toolDef, type SubToolId } from "../tools/catalog";
 import type { FeatureRebuildStatus } from "../viewports/rebuildFeatures";
+import { clearFeatureMeshCache } from "../viewports/rebuildFeatures";
+import {
+  initKernel3dBackendFromStorage,
+  setKernel3dBackendValue,
+  type Kernel3dBackendId,
+} from "../kernel3d/backend";
 import type { PlanSolidOverlay } from "../viewports/meshPlanProjection";
 import {
   DEFAULT_SECTION_SLICE,
@@ -495,6 +501,12 @@ export interface CadCoreState {
   ) => void;
   markFeaturesPending: () => void;
   /**
+   * Opt-in 3D kernel backend. Default `'occt'`. `'rust-3d'` is experimental
+   * and falls back to OCCT per feature. Not persisted on the document.
+   */
+  kernel3dBackend: Kernel3dBackendId;
+  setKernel3dBackend: (id: Kernel3dBackendId) => void;
+  /**
    * New principal-plane layer (Top by default). Optional plane/offset are
    * for the new-layer dialog; host actions and callers that omit opts stay Top/0.
    */
@@ -592,6 +604,7 @@ export const useCadStore = create<CadCoreState>((set, get) => {
     layerCreatePickPrevFilter: null,
     edgeCounts: {},
     featureStatuses: {},
+    kernel3dBackend: initKernel3dBackendFromStorage(),
     planSolidOverlays: [],
     planViewMeshes: [],
     massProps: null,
@@ -2240,6 +2253,12 @@ export const useCadStore = create<CadCoreState>((set, get) => {
     setEdgeCounts: (edgeCounts) => set({ edgeCounts }),
 
     setFeatureStatuses: (featureStatuses) => set({ featureStatuses }),
+
+    setKernel3dBackend: (kernel3dBackend) => {
+      setKernel3dBackendValue(kernel3dBackend);
+      clearFeatureMeshCache();
+      set({ kernel3dBackend });
+    },
 
     setPlanSolidOverlays: (planSolidOverlays) => set({ planSolidOverlays }),
     setPlanViewMeshes: (planViewMeshes) => set({ planViewMeshes }),

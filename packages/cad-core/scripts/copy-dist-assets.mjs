@@ -27,18 +27,23 @@ copyFile(
 );
 copyFile(join(srcRoot, "core/fonts/OFL.txt"), join(distRoot, "core/fonts/OFL.txt"));
 
-const wasmSrc = join(srcRoot, "kernel/pkg");
-const wasmDist = join(distRoot, "kernel/pkg");
-mkdirSync(wasmDist, { recursive: true });
-for (const name of readdirSync(wasmSrc)) {
-  if (
-    name.endsWith(".wasm") ||
-    name.endsWith(".js") ||
-    name.endsWith(".d.ts")
-  ) {
-    cpSync(join(wasmSrc, name), join(wasmDist, name));
+function copyWasmPkg(rel) {
+  const wasmSrc = join(srcRoot, rel);
+  const wasmDist = join(distRoot, rel);
+  mkdirSync(wasmDist, { recursive: true });
+  for (const name of readdirSync(wasmSrc)) {
+    if (
+      name.endsWith(".wasm") ||
+      name.endsWith(".js") ||
+      name.endsWith(".d.ts")
+    ) {
+      cpSync(join(wasmSrc, name), join(wasmDist, name));
+    }
   }
 }
+
+copyWasmPkg("kernel/pkg");
+copyWasmPkg("kernel3d/pkg");
 
 const workerClient = join(distRoot, "kernel/workerClient.js");
 const rewritten = readFileSync(workerClient, "utf8").replaceAll(

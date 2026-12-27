@@ -4,9 +4,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { ChromeShellProvider } from "./ChromeMenu";
 import { StatusBar } from "./StatusBar";
+import { useCadStore } from "../store/cadStore";
 
 describe("StatusBar aids menu", () => {
   afterEach(() => {
+    useCadStore.getState().setKernel3dBackend("occt");
     cleanup();
   });
 
@@ -24,5 +26,19 @@ describe("StatusBar aids menu", () => {
     expect(screen.getByRole("menuitem", { name: /^SNAP/ })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: /^GRID/ })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: /^ORTHO/ })).toBeTruthy();
+  });
+
+  it("defaults the 3D kernel selector to OCCT", () => {
+    render(
+      <TooltipProvider delayDuration={0}>
+        <ChromeShellProvider>
+          <StatusBar />
+        </ChromeShellProvider>
+      </TooltipProvider>,
+    );
+    const select = screen.getByLabelText("3D kernel") as HTMLSelectElement;
+    expect(select.value).toBe("occt");
+    expect(screen.getByText("OCCT")).toBeTruthy();
+    expect(screen.getByText("Rust 3D (experimental)")).toBeTruthy();
   });
 });

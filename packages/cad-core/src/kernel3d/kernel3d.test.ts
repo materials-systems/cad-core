@@ -3,8 +3,8 @@
  * Phase 6 3D kernel WASM: version, capabilities, eval(extrude), booleans,
  * imprint, split-body, cut, STEP, fillet / chamfer / shell / thicken
  * / draft / delete-face / redundant-edge cleanup, plus NURBS loft / sweep / pipe.
- * The editor still uses OCCT as the default 3D backend; this module is
- * not wired into modelling commands.
+ * The editor uses OCCT as the default 3D backend; `"rust-3d"` is an
+ * opt-in slot that routes supported ops through this WASM.
  *
  * Loads WASM bytes from disk because wasm-pack's default `fetch(import.meta.url)`
  * is not implemented in this Vitest/Node environment. Excluded from `tsc`

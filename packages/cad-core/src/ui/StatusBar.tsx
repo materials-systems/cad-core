@@ -29,6 +29,8 @@ export function StatusBar() {
   const toggleObjectSnap = useCadStore((s) => s.toggleObjectSnap);
   const toggleGrid = useCadStore((s) => s.toggleGrid);
   const setEntityLineStyle = useCadStore((s) => s.setEntityLineStyle);
+  const kernel3dBackend = useCadStore((s) => s.kernel3dBackend);
+  const setKernel3dBackend = useCadStore((s) => s.setKernel3dBackend);
   const msg = useMessages();
 
   const selStyle: LineStyle | null =
@@ -83,6 +85,21 @@ export function StatusBar() {
           ))}
         </div>
       )}
+      <label className="status-bar-kernel" title={msg.ui.kernel3dBackendHint}>
+        <span className="status-bar-kernel-label">{msg.ui.kernel3dBackend}</span>
+        <select
+          aria-label={msg.ui.kernel3dBackend}
+          value={kernel3dBackend}
+          onChange={(e) =>
+            setKernel3dBackend(
+              e.target.value === "rust-3d" ? "rust-3d" : "occt",
+            )
+          }
+        >
+          <option value="occt">{msg.ui.kernel3dBackendOcct}</option>
+          <option value="rust-3d">{msg.ui.kernel3dBackendRust}</option>
+        </select>
+      </label>
       <ChromeMenu
         id="aids"
         label={msg.ui.chromeAids}

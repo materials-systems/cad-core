@@ -153,4 +153,10 @@ export {
   type CheckReport,
   type DrawingCheckResult,
 } from "./domain/checks";
+export {
+  DEFAULT_KERNEL_3D_BACKEND,
+  KERNEL_3D_BACKENDS,
+  RUST_3D_API_VERSION,
+  type Kernel3dBackendId,
+} from "./kernel3d/backend";
 
