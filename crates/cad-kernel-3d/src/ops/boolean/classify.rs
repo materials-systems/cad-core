@@ -99,6 +99,22 @@ pub fn distance_to_surface(rec: &SurfaceRec, p: Point3) -> f64 {
             let d = ((rho - *major_radius).hypot(z) - *minor_radius).abs();
             d
         }
+        SurfaceRec::Nurbs { .. } => rec
+            .as_nurbs()
+            .map(|s| {
+                let (u0, u1) = s.domain_u();
+                let (v0, v1) = s.domain_v();
+                let mut best = f64::INFINITY;
+                for i in 0..=8 {
+                    for j in 0..=8 {
+                        let u = u0 + (u1 - u0) * (i as f64 / 8.0);
+                        let v = v0 + (v1 - v0) * (j as f64 / 8.0);
+                        best = best.min(s.eval(u, v).distance(p));
+                    }
+                }
+                best
+            })
+            .unwrap_or(f64::INFINITY),
     }
 }
 

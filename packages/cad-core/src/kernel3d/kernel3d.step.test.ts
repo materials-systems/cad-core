@@ -242,4 +242,71 @@ describe("cad-kernel-3d STEP ↔ OCCT", () => {
     expect(chk.watertight).toBe(true);
     expect(chk.volume).toBeCloseTo(exact, 1);
   });
+
+  function loftedBoxModel() {
+    return evalOp("loft", {
+      feature_id: "loft-1",
+      smooth: false,
+      cap: true,
+      profiles: [
+        {
+          frame: frameXy(),
+          outer: { points: [[0, 0], [60, 0], [60, 40], [0, 40]] },
+        },
+        {
+          frame: {
+            origin: [0, 0, 20],
+            x_dir: [1, 0, 0],
+            y_dir: [0, 1, 0],
+            z_dir: [0, 0, 1],
+          },
+          outer: { points: [[0, 0], [60, 0], [60, 40], [0, 40]] },
+        },
+      ],
+    }).model;
+  }
+
+  function sweptBoxModel() {
+    return evalOp("sweep", {
+      feature_id: "sweep-1",
+      profile: {
+        frame: frameXy(),
+        outer: { points: [[0, 0], [60, 0], [60, 40], [0, 40]] },
+      },
+      path: { kind: "line", origin: [0, 0, 0], direction: [0, 0, 20] },
+      cap: true,
+    }).model;
+  }
+
+  function pipeModel() {
+    return evalOp("pipe", {
+      feature_id: "pipe-1",
+      path: { kind: "line", origin: [0, 0, 0], direction: [0, 0, 20] },
+      radius: 10,
+      cap: true,
+    }).model;
+  }
+
+  it("Rust → STEP → OCCT lofted box matches extrude volume", () => {
+    const step = rustExport(loftedBoxModel(), "LoftBox");
+    expect(step).toMatch(/B_SPLINE/);
+    const shape = occt.importStep(step);
+    expect(occtVolume(shape)).toBeCloseTo(48_000, 1);
+    expect(occtFaceCount(shape)).toBe(6);
+  });
+
+  it("Rust → STEP → OCCT sweep along a line matches extrude volume", () => {
+    const step = rustExport(sweptBoxModel(), "SweepBox");
+    const shape = occt.importStep(step);
+    expect(occtVolume(shape)).toBeCloseTo(48_000, 1);
+    expect(occtFaceCount(shape)).toBe(6);
+  });
+
+  it("Rust → STEP → OCCT pipe along a line is within 8% of π r² L", () => {
+    const exact = Math.PI * 100 * 20;
+    const step = rustExport(pipeModel(), "Pipe");
+    expect(step).toMatch(/B_SPLINE/);
+    const shape = occt.importStep(step);
+    expect(Math.abs(occtVolume(shape) - exact) / exact).toBeLessThan(0.08);
+  });
 });

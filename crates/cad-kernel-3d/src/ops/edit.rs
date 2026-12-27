@@ -363,7 +363,7 @@ fn move_face_plane(
                 y_radius,
                 ..
             } => crate::geom::CurveRec::ellipse(cf, *x_radius, *y_radius),
-            crate::geom::CurveRec::Line { .. } => continue,
+            crate::geom::CurveRec::Line { .. } | crate::geom::CurveRec::Nurbs { .. } => continue,
         };
         model.curves[cid.0 as usize] = updated;
     }

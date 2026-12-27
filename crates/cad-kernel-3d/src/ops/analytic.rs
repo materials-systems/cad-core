@@ -84,7 +84,7 @@ fn feat_cap(feature_id: &str, which: Cap) -> Provenance {
 }
 
 fn is_full_circle(seg: &ProfileSegment) -> Option<(Point2, f64)> {
-    match seg.curve {
+    match &seg.curve {
         Curve2::Circle(c) => Some((c.center, c.radius)),
         Curve2::Arc(a) if a.sweep.abs() >= TAU - 1e-12 => Some((a.center, a.radius)),
         _ => None,
@@ -182,7 +182,7 @@ pub fn extrude_curve_profile(
             let (lat_a, _) = b.add_edge(bot_a, top_a, feat_lateral(feat, &lat_src))?;
             segs.push(Seg {
                 id: seg.id.clone(),
-                curve: seg.curve,
+                curve: seg.curve.clone(),
                 range: seg.range,
                 bot_e,
                 top_e,
@@ -237,7 +237,7 @@ pub fn extrude_curve_profile(
             let i1 = (i + 1) % n;
             let lat_b = ring.segs[i1].lat_a;
             let (surf, reversed) =
-                side_surface_of(sketch, seg.curve, seg.range, z0, z1, ring.is_hole)?;
+                side_surface_of(sketch, &seg.curve, seg.range, z0, z1, ring.is_hole)?;
             let face = b.begin_face_surface(surf, feat_side(feat, &seg.id));
             b.set_face_reversed(face, reversed);
             // Loop: bottom, generator at end, top reversed, generator at start reversed.
@@ -260,7 +260,7 @@ fn edge_curves(
     z0: f64,
     z1: f64,
 ) -> Result<(Option<CurveRec>, Option<CurveRec>, f64, f64), KernelError> {
-    match seg.curve {
+    match &seg.curve {
         Curve2::Line(_) => {
             let (t0, t1) = seg
                 .curve
@@ -298,12 +298,28 @@ fn edge_curves(
                 TAU,
             ))
         }
+        Curve2::Nurbs(n) => {
+            let bot = place_nurbs2(sketch, n, z0);
+            let top = place_nurbs2(sketch, n, z1);
+            let (t0, t1) = n.param_range();
+            Ok((Some(CurveRec::nurbs(&bot)), Some(CurveRec::nurbs(&top)), t0, t1))
+        }
     }
+}
+
+fn place_nurbs2(sketch: Frame, n: &cad_geom_curves::NurbsCurve2, z: f64) -> cad_geom_curves::NurbsCurve3 {
+    let pts = n
+        .control_points
+        .iter()
+        .map(|p| sketch.to_world(*p) + sketch.z_dir * z)
+        .collect();
+    cad_geom_curves::NurbsCurve3::new(n.degree, n.knots.clone(), pts, Some(n.weights.clone()))
+        .expect("placed NURBS")
 }
 
 fn side_surface_of(
     sketch: Frame,
-    curve: Curve2,
+    curve: &Curve2,
     range: Option<(f64, f64)>,
     z0: f64,
     z1: f64,
@@ -354,6 +370,13 @@ fn side_surface_of(
                 .map_err(|e| KernelError::degenerate(e.to_string()))?;
             Ok((SurfaceRec::from_frame(frame), false))
         }
+        Curve2::Nurbs(n) => {
+            let bot = place_nurbs2(sketch, n, z0);
+            let top = place_nurbs2(sketch, n, z1);
+            let s = cad_geom_curves::NurbsSurface::ruled(&bot, &top)
+                .map_err(|e| KernelError::degenerate(e.to_string()))?;
+            Ok((SurfaceRec::nurbs(s), is_hole))
+        }
     }
 }
 
@@ -394,7 +417,7 @@ fn classify_segment(
     axis_o: Point2,
     axis_d: Vec2,
 ) -> Result<GenKind, KernelError> {
-    match seg.curve {
+    match &seg.curve {
         Curve2::Line(l) => {
             let (t0, t1) = seg
                 .curve
@@ -408,6 +431,9 @@ fn classify_segment(
         Curve2::Circle(c) => classify_arc(c.center, c.radius, axis_o, axis_d),
         Curve2::Ellipse(_) => Err(KernelError::unsupported(
             "revolving an ellipse is not analytic in Phase 2",
+        )),
+        Curve2::Nurbs(_) => Err(KernelError::unsupported(
+            "revolving a NURBS generator is not analytic; use sweep",
         )),
     }
 }

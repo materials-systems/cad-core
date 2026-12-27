@@ -1,5 +1,5 @@
 //! Solid operations: extrude/revolve, general B-rep booleans, imprint / cut /
-//! split-body, STEP, and Phase 5 finishing / direct-edit ops.
+//! split-body, STEP, Phase 5 finishing / direct-edit, and Phase 6 NURBS.
 
 pub mod analytic;
 pub mod boolean;
@@ -10,6 +10,7 @@ pub mod extrude;
 pub mod finish;
 pub mod heal;
 pub mod mass;
+pub mod nurbs;
 pub mod pieces;
 pub mod poly2;
 pub mod profile;
@@ -52,8 +53,17 @@ pub use profile::{PolyLoop, PolyProfile, PolyProfileDto};
 pub use revolve::{revolve, revolve_from_input, RevolveInput};
 pub use transform::{circular_pattern, linear_pattern, mirror_model, transform_model};
 
-/// Phase identifier. Phase 5 implements fillets, chamfers, shells, and drafts.
-pub const PHASE: u32 = 5;
+pub use nurbs::{
+    bridge_from_input, continuity_from_input, extend_surface_from_input, insert_knot_from_input,
+    loft_from_input, move_control_point_from_input, patch_from_input, pipe_from_input,
+    project_curve_from_input, raise_degree_from_input, rebuild_from_input, sweep_from_input,
+    untrim_face_from_input, BridgeInput, ContinuityInput, ContinuityReport, ExtendSurfaceInput,
+    InsertKnotInput, LoftInput, MoveControlPointInput, PatchInput, PipeInput, ProjectCurveInput,
+    RaiseDegreeInput, RebuildInput, SweepInput, UntrimFaceInput,
+};
+
+/// Phase identifier. Phase 6 implements NURBS surfaces, loft/sweep/pipe, and STEP B-splines.
+pub const PHASE: u32 = 6;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", content = "args", rename_all = "snake_case")]
@@ -130,6 +140,19 @@ pub enum Request {
     RemoveRedundantEdges(RemoveRedundantInput),
     OffsetEdge(OffsetEdgeInput),
     OffsetFaceLoop(OffsetFaceLoopInput),
+    Loft(LoftInput),
+    Sweep(SweepInput),
+    Pipe(PipeInput),
+    Patch(PatchInput),
+    Bridge(BridgeInput),
+    ExtendSurface(ExtendSurfaceInput),
+    UntrimFace(UntrimFaceInput),
+    MoveControlPoint(MoveControlPointInput),
+    InsertKnot(InsertKnotInput),
+    RaiseDegree(RaiseDegreeInput),
+    Rebuild(RebuildInput),
+    Continuity(ContinuityInput),
+    ProjectCurve(ProjectCurveInput),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -150,6 +173,8 @@ pub enum Response {
     Bytes { json: String },
     Validation { ok: bool, errors: Vec<String> },
     StepFile { step: String },
+    Continuity(ContinuityReport),
+    Curve { curve: crate::geom::CurveRec },
 }
 
 pub fn eval(req: Request) -> Result<Response, KernelError> {
@@ -290,5 +315,42 @@ pub fn eval(req: Request) -> Result<Response, KernelError> {
         }
         Request::OffsetEdge(input) => Ok(Response::Edit(offset_edge_from_input(&input)?)),
         Request::OffsetFaceLoop(input) => Ok(Response::Edit(offset_face_loop_from_input(&input)?)),
+        Request::Loft(input) => Ok(Response::Model {
+            model: loft_from_input(&input)?,
+        }),
+        Request::Sweep(input) => Ok(Response::Model {
+            model: sweep_from_input(&input)?,
+        }),
+        Request::Pipe(input) => Ok(Response::Model {
+            model: pipe_from_input(&input)?,
+        }),
+        Request::Patch(input) => Ok(Response::Model {
+            model: patch_from_input(&input)?,
+        }),
+        Request::Bridge(input) => Ok(Response::Model {
+            model: bridge_from_input(&input)?,
+        }),
+        Request::ExtendSurface(input) => Ok(Response::Model {
+            model: extend_surface_from_input(&input)?,
+        }),
+        Request::UntrimFace(input) => Ok(Response::Model {
+            model: untrim_face_from_input(&input)?,
+        }),
+        Request::MoveControlPoint(input) => Ok(Response::Model {
+            model: move_control_point_from_input(&input)?,
+        }),
+        Request::InsertKnot(input) => Ok(Response::Model {
+            model: insert_knot_from_input(&input)?,
+        }),
+        Request::RaiseDegree(input) => Ok(Response::Model {
+            model: raise_degree_from_input(&input)?,
+        }),
+        Request::Rebuild(input) => Ok(Response::Model {
+            model: rebuild_from_input(&input)?,
+        }),
+        Request::Continuity(input) => Ok(Response::Continuity(continuity_from_input(&input)?)),
+        Request::ProjectCurve(input) => Ok(Response::Curve {
+            curve: project_curve_from_input(&input)?,
+        }),
     }
 }

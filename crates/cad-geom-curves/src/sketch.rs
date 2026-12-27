@@ -56,7 +56,7 @@ mod tests {
     fn plane_and_space_sketches_hold_curves() {
         let c2 = Curve2::circle(Point2::ORIGIN, 1.0).unwrap();
         let mut plane = PlaneSketch::new(Frame::world_xy());
-        plane.curves.push(c2);
+        plane.curves.push(c2.clone());
         let mut space = SpaceSketch::new();
         space.curves.push(place_on_plane(c2, Frame::world_xy()));
         assert_eq!(plane.curves.len(), 1);

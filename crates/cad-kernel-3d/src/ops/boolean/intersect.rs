@@ -48,6 +48,10 @@ pub fn intersect_faces(
     let sb = b
         .surface_rec(fb)
         .ok_or_else(|| KernelError::invalid_input("face B has no surface"))?;
+    let sa_plane = planar_nurbs_as_plane(sa);
+    let sb_plane = planar_nurbs_as_plane(sb);
+    let sa = sa_plane.as_ref().unwrap_or(sa);
+    let sb = sb_plane.as_ref().unwrap_or(sb);
     match (sa, sb) {
         (SurfaceRec::Plane { .. }, SurfaceRec::Plane { .. }) => plane_plane(a, fa, sa, b, fb, sb),
         (SurfaceRec::Plane { .. }, SurfaceRec::Cylinder { .. }) => {
@@ -87,6 +91,13 @@ pub fn intersect_faces(
     }
 }
 
+fn planar_nurbs_as_plane(s: &SurfaceRec) -> Option<SurfaceRec> {
+    match s {
+        SurfaceRec::Nurbs { .. } if s.is_planar() => Some(SurfaceRec::from_frame(s.frame())),
+        _ => None,
+    }
+}
+
 fn surface_kind(s: &SurfaceRec) -> &'static str {
     match s {
         SurfaceRec::Plane { .. } => "plane",
@@ -94,6 +105,7 @@ fn surface_kind(s: &SurfaceRec) -> &'static str {
         SurfaceRec::Cone { .. } => "cone",
         SurfaceRec::Sphere { .. } => "sphere",
         SurfaceRec::Torus { .. } => "torus",
+        SurfaceRec::Nurbs { .. } => "nurbs",
     }
 }
 

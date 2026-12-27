@@ -265,11 +265,36 @@ is `InvalidInput`. STEP AP214/AP242 is Phase 4 (`docs/step-mapping.md`).
 - **Still no truck / OCCT Rust / Plasticity.** Still no Cargo dep on
   `cad-kernel`. Editor backend remains OCCT. NURBS stays Phase 6.
 
+## Phase 6 additions
+
+- **API_VERSION = 6.** Phase 0–5 calls keep their meaning. Capabilities add
+  `loft`, `sweep`, `pipe`, `patch`, `bridge`, `extend_surface`,
+  `untrim_face`, `move_control_point`, `insert_knot`, `raise_degree`,
+  `rebuild`, `continuity`, `project_curve`, `nurbs`.
+- **NURBS math** lives in `cad-geom-curves` (Cox–de Boor, Boehm knot
+  insertion, Piegl–Tiller degree elevation, RMF frames, bilinear Coons).
+  `Curve2` / `Curve3` / `Surface` are no longer `Copy`.
+- **Loft / sweep / pipe** skin matching point-rings into NURBS side
+  faces. Closed + capped → solid; otherwise sheet. Pipe uses a 32-gon
+  circular section (CW inner ring for annulus). Closed-path sweep/pipe
+  is `Unsupported`.
+- **Surfacing** — 4-sided G0 Coons `patch`; G1/G2 `Unsupported`.
+  `bridge` is a ruled NURBS sheet. CV edits, knot insertion, degree
+  elevation, rebuild, G0/G1/G2 queries, and `project_curve` (Newton on
+  NURBS; degenerate → `Unsupported` + face id).
+- **STEP** — `B_SPLINE_*_WITH_KNOTS` and rational ANDOR
+  (`RATIONAL_B_SPLINE_*`) round-trip. Unused / malformed B-splines stay
+  structured errors or informational warnings, never silent drops.
+- **Booleans** — planar NURBS is treated as a plane for SSI. General
+  NURBS–NURBS returns `Unsupported` with both face stable ids.
+- **Still no truck / OCCT Rust / Plasticity.** Still no Cargo dep on
+  `cad-kernel`. Editor backend remains OCCT.
+
 ## WASM output
 
 - Script: `pnpm build:wasm3d`
 - Folder: `packages/cad-core/src/kernel3d/pkg/` (committed, like 2D)
-- Phase 5 WASM stays in the same folder (`cad_kernel_3d_bg.wasm`; i_overlay,
+- Phase 6 WASM stays in the same folder (`cad_kernel_3d_bg.wasm`; i_overlay,
   no rayon). No new Cargo dependencies.
 - Do **not** write into `packages/cad-core/src/kernel/pkg/`
 - Do **not** publish an npm package for the 3D WASM in this phase
@@ -278,10 +303,10 @@ is `InvalidInput`. STEP AP214/AP242 is Phase 4 (`docs/step-mapping.md`).
 
 ## API compatibility
 
-`API_VERSION = 5`. `kernel3d_capabilities()` lists Phase 1–4 operations plus
-fillet / chamfer / shell / thicken / draft / delete-face / redundant-edge
-cleanup / planar offsets. Once a version is released, existing calls keep
-their meaning; new operations are added to the capability list.
+`API_VERSION = 6`. `kernel3d_capabilities()` lists Phase 1–5 operations plus
+loft / sweep / pipe / patch / bridge / extend / untrim / CV edits /
+continuity / project_curve / nurbs. Once a version is released, existing
+calls keep their meaning; new operations are added to the capability list.
 
 ## Layering
 

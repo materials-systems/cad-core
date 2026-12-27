@@ -1,14 +1,14 @@
 //! Versioned kernel API: requests/results and error types.
 //!
-//! Phase 5 adds fillets, chamfers, shells, thicken, and planar direct edits.
-//! Existing Phase 0–4 calls keep their meaning; the list is additive.
+//! Phase 6 adds NURBS curves/surfaces, loft/sweep/pipe, surfacing tools, and
+//! STEP B-splines. Existing Phase 0–5 calls keep their meaning; the list is additive.
 
 use serde::{Deserialize, Serialize};
 
-/// Kernel API version. `5` is Phase 5 (fillets / chamfers / shells). Existing
+/// Kernel API version. `6` is Phase 6 (NURBS surfaces). Existing
 /// calls keep their meaning once a version is released; new calls are added
 /// additively.
-pub const API_VERSION: u32 = 5;
+pub const API_VERSION: u32 = 6;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KernelVersion {
@@ -108,7 +108,7 @@ pub fn version() -> KernelVersion {
     }
 }
 
-/// Operations this build supports. Phase 5: finishing + planar direct-edit.
+/// Operations this build supports. Phase 6: NURBS + loft/sweep/pipe + surfacing.
 pub fn capabilities() -> Vec<String> {
     [
         "extrude",
@@ -140,6 +140,20 @@ pub fn capabilities() -> Vec<String> {
         "remove_redundant_edges",
         "offset_edge",
         "offset_face_loop",
+        "loft",
+        "sweep",
+        "pipe",
+        "patch",
+        "bridge",
+        "extend_surface",
+        "untrim_face",
+        "move_control_point",
+        "insert_knot",
+        "raise_degree",
+        "rebuild",
+        "continuity",
+        "project_curve",
+        "nurbs",
     ]
     .into_iter()
     .map(str::to_string)
@@ -151,14 +165,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn version_is_phase_5() {
+    fn version_is_phase_6() {
         let v = version();
-        assert_eq!(v.api, 5);
+        assert_eq!(v.api, 6);
         assert_eq!(v.crate_version, "0.1.0");
     }
 
     #[test]
-    fn capabilities_list_phase_5_ops() {
+    fn capabilities_list_phase_6_ops() {
         let caps = capabilities();
         assert!(caps.contains(&"extrude".to_string()));
         assert!(caps.contains(&"revolve".to_string()));
@@ -175,6 +189,9 @@ mod tests {
         assert!(caps.contains(&"thicken".to_string()));
         assert!(caps.contains(&"draft_face".to_string()));
         assert!(caps.contains(&"delete_face".to_string()));
-        assert!(!caps.iter().any(|c| c.contains("nurbs")));
+        assert!(caps.contains(&"loft".to_string()));
+        assert!(caps.contains(&"sweep".to_string()));
+        assert!(caps.contains(&"pipe".to_string()));
+        assert!(caps.contains(&"nurbs".to_string()));
     }
 }

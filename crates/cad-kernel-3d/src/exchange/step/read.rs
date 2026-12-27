@@ -307,7 +307,6 @@ impl<'a> Ctx<'a> {
             .and_then(|v| v.as_list())
             .ok_or_else(|| KernelError::invalid_input(format!("STEP import: face #{id} has no bounds")))?;
         let surf_id = arg_ref(&part.args, 2)?;
-        self.reject_nurbs(surf_id, "surface")?;
         let mut rec = self.surface(surf_id)?;
         let same = part
             .args
@@ -428,7 +427,6 @@ impl<'a> Ctx<'a> {
         let start = self.vertex(arg_ref(&part.args, 1)?)?;
         let end = self.vertex(arg_ref(&part.args, 2)?)?;
         let curve_id = arg_ref(&part.args, 3)?;
-        self.reject_nurbs(curve_id, "curve")?;
         let same = part.args.get(4).and_then(|v| v.as_bool()).unwrap_or(true);
         let (curve, t0, t1) = self.curve_for_edge(curve_id, start, end, same)?;
         let eseq = self.eseq;
@@ -570,7 +568,6 @@ impl<'a> Ctx<'a> {
         same_sense: bool,
     ) -> Result<(CurveRec, f64, f64), KernelError> {
         let id = self.unwrap_geom(id)?;
-        self.reject_nurbs(id, "curve")?;
         let e = self.ent(id)?;
         let pa = self
             .builder
@@ -637,6 +634,15 @@ impl<'a> Ctx<'a> {
             }
             return Ok((rec, a0, a1));
         }
+        if let Some(n) = self.nurbs_curve(id)? {
+            let rec = CurveRec::nurbs(&n);
+            let (t0, t1) = n.param_range();
+            let closed = start == end || (pa - pb).length() <= MODEL_TOL_MM || n.is_closed();
+            if closed {
+                return Ok((rec, t0, t1));
+            }
+            return Ok((rec, t0, t1));
+        }
         Err(KernelError::unsupported(format!(
             "STEP import: unsupported curve {} (#{id})",
             e.types().join("+")
@@ -654,7 +660,6 @@ impl<'a> Ctx<'a> {
 
     fn surface(&mut self, id: i64) -> Result<SurfaceRec, KernelError> {
         let id = self.unwrap_geom(id)?;
-        self.reject_nurbs(id, "surface")?;
         if let Some(&sid) = self.surfaces.get(&id) {
             return Ok(self.builder.model_ref().surfaces[sid.0 as usize].clone());
         }
@@ -679,6 +684,8 @@ impl<'a> Ctx<'a> {
             )
         } else if let Some(p) = e.part("SURFACE_OF_LINEAR_EXTRUSION") {
             self.surface_of_extrusion(p)?
+        } else if let Some(ns) = self.nurbs_surface(id)? {
+            SurfaceRec::nurbs(ns)
         } else {
             return Err(KernelError::unsupported(format!(
                 "STEP import: unsupported surface {} (#{id})",
@@ -716,6 +723,168 @@ impl<'a> Ctx<'a> {
             ce.types().join("+")
         ))
         .with_entities(vec![format!("#{curve_id}")]))
+    }
+
+    fn nurbs_curve(&self, id: i64) -> Result<Option<cad_geom_curves::NurbsCurve3>, KernelError> {
+        let e = self.ent(id)?;
+        if !e.has_type("B_SPLINE_CURVE_WITH_KNOTS")
+            && !e.has_type("B_SPLINE_CURVE")
+            && !e.has_type("RATIONAL_B_SPLINE_CURVE")
+        {
+            return Ok(None);
+        }
+        let (degree, pts_v, mults_v, knots_v, weights_v) = if let Some(p) = e.part("B_SPLINE_CURVE_WITH_KNOTS")
+        {
+            if p.args.len() >= 9 {
+                // Standalone entity with inherited B_SPLINE_CURVE fields.
+                (
+                    arg_f64(&p.args, 1)? as usize,
+                    p.args.get(2).cloned(),
+                    p.args.get(6).cloned(),
+                    p.args.get(7).cloned(),
+                    e.part("RATIONAL_B_SPLINE_CURVE")
+                        .and_then(|r| r.args.first().cloned()),
+                )
+            } else if let Some(bs) = e.part("B_SPLINE_CURVE") {
+                (
+                    arg_f64(&bs.args, 0)? as usize,
+                    bs.args.get(1).cloned(),
+                    p.args.first().cloned(),
+                    p.args.get(1).cloned(),
+                    e.part("RATIONAL_B_SPLINE_CURVE")
+                        .and_then(|r| r.args.first().cloned()),
+                )
+            } else {
+                return Err(KernelError::unsupported(format!(
+                    "STEP import: B_SPLINE_CURVE_WITH_KNOTS #{id} is missing inherited fields"
+                ))
+                .with_entities(vec![format!("#{id}"), "B_SPLINE_CURVE_WITH_KNOTS".into()]));
+            }
+        } else {
+            return Err(KernelError::unsupported(format!(
+                "STEP import: curve #{id} is B-spline without knot vector (NURBS)"
+            ))
+            .with_entities(vec![format!("#{id}"), e.types().join("+")]));
+        };
+        let Some(pts_v) = pts_v else {
+            return Err(KernelError::invalid_input(format!(
+                "STEP import: B-spline curve #{id} has no control points"
+            )));
+        };
+        let pts = self.point_list(&pts_v)?;
+        let mults = int_list(mults_v.as_ref())?;
+        let knots_u = real_list(knots_v.as_ref())?;
+        let knots = expand_knots(&mults, &knots_u);
+        let weights = match &weights_v {
+            Some(w) => Some(real_list_value(w)?),
+            None => None,
+        };
+        let curve = cad_geom_curves::NurbsCurve3::new(degree, knots, pts, weights).map_err(|err| {
+            KernelError::unsupported(format!(
+                "STEP import: B_SPLINE_CURVE #{id} is not a valid NURBS ({err})"
+            ))
+            .with_entities(vec![format!("#{id}"), "B_SPLINE_CURVE".into()])
+        })?;
+        Ok(Some(curve))
+    }
+
+    fn nurbs_surface(&self, id: i64) -> Result<Option<cad_geom_curves::NurbsSurface>, KernelError> {
+        let e = self.ent(id)?;
+        if !e.has_type("B_SPLINE_SURFACE_WITH_KNOTS")
+            && !e.has_type("B_SPLINE_SURFACE")
+            && !e.has_type("RATIONAL_B_SPLINE_SURFACE")
+        {
+            return Ok(None);
+        }
+        let (du, dv, net_v, um_v, vm_v, uk_v, vk_v, w_v) = if let Some(p) =
+            e.part("B_SPLINE_SURFACE_WITH_KNOTS")
+        {
+            if p.args.len() >= 13 {
+                (
+                    arg_f64(&p.args, 1)? as usize,
+                    arg_f64(&p.args, 2)? as usize,
+                    p.args.get(3).cloned(),
+                    p.args.get(8).cloned(),
+                    p.args.get(9).cloned(),
+                    p.args.get(10).cloned(),
+                    p.args.get(11).cloned(),
+                    e.part("RATIONAL_B_SPLINE_SURFACE")
+                        .and_then(|r| r.args.first().cloned()),
+                )
+            } else if let Some(bs) = e.part("B_SPLINE_SURFACE") {
+                (
+                    arg_f64(&bs.args, 0)? as usize,
+                    arg_f64(&bs.args, 1)? as usize,
+                    bs.args.get(2).cloned(),
+                    p.args.first().cloned(),
+                    p.args.get(1).cloned(),
+                    p.args.get(2).cloned(),
+                    p.args.get(3).cloned(),
+                    e.part("RATIONAL_B_SPLINE_SURFACE")
+                        .and_then(|r| r.args.first().cloned()),
+                )
+            } else {
+                return Err(KernelError::unsupported(format!(
+                    "STEP import: B_SPLINE_SURFACE #{id} is missing knot data"
+                ))
+                .with_entities(vec![format!("#{id}"), "B_SPLINE_SURFACE".into()]));
+            }
+        } else {
+            return Err(KernelError::unsupported(format!(
+                "STEP import: surface #{id} is B-spline without knots (NURBS)"
+            ))
+            .with_entities(vec![format!("#{id}"), e.types().join("+")]));
+        };
+        let Some(net_v) = net_v else {
+            return Err(KernelError::invalid_input(format!(
+                "STEP import: B-spline surface #{id} has no control net"
+            )));
+        };
+        let net = self.point_grid(&net_v)?;
+        let um = int_list(um_v.as_ref())?;
+        let vm = int_list(vm_v.as_ref())?;
+        let uk = real_list(uk_v.as_ref())?;
+        let vk = real_list(vk_v.as_ref())?;
+        let knots_u = expand_knots(&um, &uk);
+        let knots_v = expand_knots(&vm, &vk);
+        let weights = match w_v {
+            Some(w) => Some(real_grid(&w)?),
+            None => None,
+        };
+        let s = cad_geom_curves::NurbsSurface::new(du, dv, knots_u, knots_v, net, weights).map_err(
+            |err| {
+                KernelError::unsupported(format!(
+                    "STEP import: B_SPLINE_SURFACE #{id} is not a valid NURBS ({err})"
+                ))
+                .with_entities(vec![format!("#{id}"), "B_SPLINE_SURFACE".into()])
+            },
+        )?;
+        Ok(Some(s))
+    }
+
+    fn point_list(&self, v: &Value) -> Result<Vec<Point3>, KernelError> {
+        let list = v.as_list().ok_or_else(|| {
+            KernelError::invalid_input("STEP import: expected list of CARTESIAN_POINT")
+        })?;
+        let mut out = Vec::with_capacity(list.len());
+        for item in list {
+            let id = item.as_ref_id().ok_or_else(|| {
+                KernelError::invalid_input("STEP import: control point is not a reference")
+            })?;
+            out.push(self.point(id)?);
+        }
+        Ok(out)
+    }
+
+    fn point_grid(&self, v: &Value) -> Result<Vec<Vec<Point3>>, KernelError> {
+        let rows = v.as_list().ok_or_else(|| {
+            KernelError::invalid_input("STEP import: expected list of control-point rows")
+        })?;
+        let mut net = Vec::with_capacity(rows.len());
+        for row in rows {
+            net.push(self.point_list(row)?);
+        }
+        Ok(net)
     }
 }
 
@@ -760,6 +929,62 @@ fn arg_f64(args: &[Value], i: usize) -> Result<f64, KernelError> {
     args.get(i)
         .and_then(|v| v.as_f64())
         .ok_or_else(|| KernelError::invalid_input(format!("STEP import: expected number at {i}")))
+}
+
+fn expand_knots(mults: &[i32], knots: &[f64]) -> Vec<f64> {
+    let mut out = Vec::new();
+    for (&m, &k) in mults.iter().zip(knots.iter()) {
+        for _ in 0..m.max(0) {
+            out.push(k);
+        }
+    }
+    out
+}
+
+fn int_list(v: Option<&Value>) -> Result<Vec<i32>, KernelError> {
+    let list = v
+        .and_then(|x| x.as_list())
+        .ok_or_else(|| KernelError::invalid_input("STEP import: expected integer list"))?;
+    let mut out = Vec::with_capacity(list.len());
+    for item in list {
+        let n = item
+            .as_f64()
+            .ok_or_else(|| KernelError::invalid_input("STEP import: expected integer in list"))?;
+        out.push(n.round() as i32);
+    }
+    Ok(out)
+}
+
+fn real_list(v: Option<&Value>) -> Result<Vec<f64>, KernelError> {
+    let list = v
+        .and_then(|x| x.as_list())
+        .ok_or_else(|| KernelError::invalid_input("STEP import: expected real list"))?;
+    real_list_value(&Value::List(list.to_vec()))
+}
+
+fn real_list_value(v: &Value) -> Result<Vec<f64>, KernelError> {
+    let list = v
+        .as_list()
+        .ok_or_else(|| KernelError::invalid_input("STEP import: expected real list"))?;
+    let mut out = Vec::with_capacity(list.len());
+    for item in list {
+        out.push(
+            item.as_f64()
+                .ok_or_else(|| KernelError::invalid_input("STEP import: expected real in list"))?,
+        );
+    }
+    Ok(out)
+}
+
+fn real_grid(v: &Value) -> Result<Vec<Vec<f64>>, KernelError> {
+    let rows = v
+        .as_list()
+        .ok_or_else(|| KernelError::invalid_input("STEP import: expected weight grid"))?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        out.push(real_list_value(row)?);
+    }
+    Ok(out)
 }
 
 fn circle_param(frame: Frame, p: Point3) -> f64 {
@@ -841,8 +1066,8 @@ fn scan_warnings(ents: &BTreeMap<i64, Entity>) -> Vec<StepIssue> {
     }
     if !nurbs.is_empty() {
         out.push(StepIssue {
-            code: "unsupported_nurbs".into(),
-            message: "NURBS/B-spline entities are present; they error if used as face or edge geometry".into(),
+            code: "nurbs".into(),
+            message: "NURBS/B-spline entities are present and imported when used as face or edge geometry".into(),
             entities: nurbs,
         });
     }

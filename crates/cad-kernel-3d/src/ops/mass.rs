@@ -108,7 +108,27 @@ fn face_flux(model: &Model, face: FaceId) -> Result<(f64, f64), KernelError> {
             minor_radius,
             ..
         } => torus_flux(model, face, rec.frame(), *major_radius, *minor_radius, sign),
+        SurfaceRec::Nurbs { .. } if rec.is_planar() => planar_flux(model, face, sign),
+        SurfaceRec::Nurbs { .. } => nurbs_triangle_flux(model, face, sign),
     }
+}
+
+fn nurbs_triangle_flux(model: &Model, face: FaceId, sign: f64) -> Result<(f64, f64), KernelError> {
+    let tris = face_triangles(model, face)?;
+    let mut flux = 0.0;
+    let mut area = 0.0;
+    for [a, b, c] in tris {
+        let n = (b - a).cross(c - a);
+        let a2 = n.length() * 0.5;
+        area += a2;
+        let centroid = Point3::new(
+            (a.x + b.x + c.x) / 3.0,
+            (a.y + b.y + c.y) / 3.0,
+            (a.z + b.z + c.z) / 3.0,
+        );
+        flux += centroid.to_vec().dot(n) / 6.0 * sign;
+    }
+    Ok((flux, area))
 }
 
 fn planar_flux(model: &Model, face: FaceId, sign: f64) -> Result<(f64, f64), KernelError> {
@@ -169,7 +189,7 @@ fn loop_area_2d(
                     let sweep = t1 - t0;
                     area += 0.5 * x_radius * y_radius * (sweep - sweep.sin());
                 }
-                CurveRec::Line { .. } => {}
+                CurveRec::Line { .. } | CurveRec::Nurbs { .. } => {}
             }
         }
         cur = c.next;
@@ -451,7 +471,7 @@ pub fn sample_edge(
             CurveRec::Line { .. } => vec![pa, pb],
             CurveRec::Circle { radius, .. }
             | CurveRec::Arc { radius, .. }
-            | CurveRec::Ellipse {
+            |             CurveRec::Ellipse {
                 x_radius: radius, ..
             } => {
                 let t0 = e.t_start;
@@ -468,6 +488,30 @@ pub fn sample_edge(
                     // keeps endpoints; walk_loop_tessellated drops the last.
                 }
                 out
+            }
+            CurveRec::Nurbs { .. } => {
+                if let Some(c) = curve.as_nurbs() {
+                    let t0 = e.t_start;
+                    let t1 = e.t_end;
+                    let poly = c
+                        .tessellate(chord_tol.max(1e-4))
+                        .map_err(|err| KernelError::degenerate(err.to_string()))?;
+                    if (t0 - c.param_range().0).abs() < 1e-12
+                        && (t1 - c.param_range().1).abs() < 1e-12
+                    {
+                        poly.points
+                    } else {
+                        let n = 16.max(((t1 - t0).abs() * 32.0) as usize);
+                        let mut out = Vec::with_capacity(n + 1);
+                        for i in 0..=n {
+                            let t = t0 + (t1 - t0) * (i as f64 / n as f64);
+                            out.push(c.eval(t));
+                        }
+                        out
+                    }
+                } else {
+                    vec![pa, pb]
+                }
             }
         }
     } else {
@@ -543,6 +587,11 @@ pub fn face_triangles_opts(
             curve_steps(*major_radius + *minor_radius, TAU, chord_tol, angle_tol),
             curve_steps(*minor_radius, TAU, chord_tol, angle_tol),
         ),
+        SurfaceRec::Nurbs { .. } => {
+            rec.as_nurbs()
+                .map(|s| s.tessellate(chord_tol, angle_tol))
+                .unwrap_or_default()
+        }
     };
     if reversed {
         for t in &mut tris {

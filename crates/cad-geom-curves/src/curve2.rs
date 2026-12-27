@@ -245,13 +245,14 @@ impl Ellipse2 {
     }
 }
 
-/// A curve in plane coordinates. Splines are not part of Phase 0.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A curve in plane coordinates. Analytic variants are `Copy`; NURBS is `Clone`.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Curve2 {
     Line(Line2),
     Arc(Arc2),
     Circle(Circle2),
     Ellipse(Ellipse2),
+    Nurbs(crate::nurbs::NurbsCurve2),
 }
 
 impl Curve2 {
@@ -293,6 +294,7 @@ impl Curve2 {
             Curve2::Arc(c) => c.eval(t),
             Curve2::Circle(c) => c.eval(t),
             Curve2::Ellipse(c) => c.eval(t),
+            Curve2::Nurbs(c) => c.eval(t),
         }
     }
 
@@ -303,6 +305,7 @@ impl Curve2 {
             Curve2::Arc(c) => c.deriv(t),
             Curve2::Circle(c) => c.deriv(t),
             Curve2::Ellipse(c) => c.deriv(t),
+            Curve2::Nurbs(c) => c.deriv(t),
         }
     }
 
@@ -313,6 +316,7 @@ impl Curve2 {
             Curve2::Arc(c) => c.deriv2(t),
             Curve2::Circle(c) => c.deriv2(t),
             Curve2::Ellipse(c) => c.deriv2(t),
+            Curve2::Nurbs(c) => c.deriv2(t),
         }
     }
 
@@ -327,12 +331,17 @@ impl Curve2 {
                 start: 0.0,
                 end: TAU,
             },
+            Curve2::Nurbs(c) => {
+                let (start, end) = c.param_range();
+                Domain::Bounded { start, end }
+            }
         }
     }
 
     pub fn is_closed(&self) -> bool {
         matches!(self, Curve2::Circle(_) | Curve2::Ellipse(_))
             || matches!(self, Curve2::Arc(a) if a.sweep.abs() == TAU)
+            || matches!(self, Curve2::Nurbs(c) if c.is_closed())
     }
 
     /// Parameter interval used for a profile segment. `range` overrides the

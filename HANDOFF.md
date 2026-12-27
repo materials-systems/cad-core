@@ -1,6 +1,82 @@
 # HANDOFF
 
-## 3D Kernel Phase 5 (this PR)
+## 3D Kernel Phase 6 (this PR)
+
+### Goal
+
+Implement NURBS curves and surfaces, loft/sweep/pipe, surfacing/CV tools,
+and NURBS STEP AP214/AP242 I/O in `crates/cad-kernel-3d` (shared math in
+`crates/cad-geom-curves`) on top of merged Phase 0–5. Do not change
+`crates/cad-kernel` public WASM, 2D drafting, or OCCT as the default
+editor backend. Keep cad-core 100% Apache-2.0 and host-neutral.
+Review-only PR; do not merge, publish, or deploy.
+
+### Done so far
+
+- **NURBS curves** — `NurbsCurve2` / `NurbsCurve3` (degree, knots, CVs,
+  optional weights). Cox–de Boor evaluation, derivatives, tangent /
+  curvature, parameter range, chord-tolerance tessellation, knot
+  insertion, degree elevation, interpolate, circle.
+- **NURBS surfaces** — `NurbsSurface` (u/v degrees, knot vectors, CV
+  grid, weights). Point eval, `du`/`dv`/`duu`/`duv`/`dvv`, normal,
+  adaptive tessellation, loft/ruled/bilinear, Coons patch, iso-curves,
+  extend.
+- **B-Rep** — `Curve::Nurbs` / `Surface::Nurbs` (and DTO recs) in the
+  arena, validator (via existing eval paths), mass (planar NURBS uses
+  plane flux; otherwise triangle flux), tessellation, transforms.
+- **Loft / sweep / pipe** — closed solid when profiles are closed and
+  capped; otherwise an open sheet. Ruled or smooth (cubic-in-v) NURBS
+  side faces. Pipe is a 32-gon circular section (CW hole for annulus)
+  swept along a 3D spine. Closed-path sweep/pipe is structured
+  `Unsupported`.
+- **Surfacing / CV** — `patch` (4-sided G0 Coons; G1/G2 `Unsupported`),
+  `bridge`, `extend_surface`, `untrim_face`, move/slide CVs, knot
+  insertion, `raise_degree`, rebuild, G0/G1/G2 continuity queries,
+  `project_curve` onto planar / cylinder / NURBS (degenerate cases
+  return `Unsupported` with the face id).
+- **STEP** — export/import `B_SPLINE_CURVE_WITH_KNOTS` /
+  `RATIONAL_B_SPLINE_CURVE` and `B_SPLINE_SURFACE_WITH_KNOTS` /
+  `RATIONAL_B_SPLINE_SURFACE` (complex ANDOR). Malformed B-splines stay
+  structured `Unsupported`.
+- **Booleans / SSI** — planar NURBS faces are treated as planes
+  (planar-vs-NURBS and planar-NURBS-vs-planar-NURBS). General
+  NURBS–NURBS intersection returns `Unsupported` with both face ids;
+  never a silent approximation.
+- **WASM** — `API_VERSION = 6`, new ops on `kernel3d_eval({ op, args })`.
+  Editor still uses OCCT. No npm publish.
+- **Tests** — unit/property tests in `cad-geom-curves` and
+  `cad-kernel-3d` (loft/sweep/pipe volumes, surfacing, STEP round-trip,
+  structured NURBS boolean). OCCT comparison via STEP for loft/sweep/pipe.
+
+### Files that matter
+
+- `crates/cad-geom-curves/src/nurbs.rs`
+- `crates/cad-kernel-3d/src/ops/nurbs.rs`
+- `crates/cad-kernel-3d/src/{geom,api,ops/mod,ops/mass,ops/boolean/intersect}.rs`
+- `crates/cad-kernel-3d/src/exchange/step/{read,write}.rs`
+- `crates/cad-kernel-3d/tests/nurbs.rs`
+- `crates/cad-kernel-3d/{DECISIONS,README}.md`
+- `crates/cad-kernel-3d/docs/step-mapping.md`
+- `packages/cad-core/src/kernel3d/pkg/` (committed WASM)
+- `packages/cad-core/src/kernel3d/{kernel3d.test.ts,kernel3d.step.test.ts}`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. General NURBS–NURBS SSI (or a bounded marching implementation) so
+   boolean of twisted lofts / pipes is more than structured Unsupported.
+2. Periodic / closed-path sweep and pipe, and a true rational circular
+   pipe (one cylindrical NURBS face + seam) instead of a 32-gon.
+
+### Open questions
+
+- Should planar NURBS side faces of a loft be *promoted* to `Plane` in
+  the B-Rep (smaller STEP, analytic mass) or stay NURBS so the feature
+  history remains a loft?
+- G1 Coons / Gordon patches: implement a thin Gordon loft, or keep
+  returning `Unsupported` until a dedicated surfacing phase?
+
+## 3D Kernel Phase 5
 
 ### Goal
 
