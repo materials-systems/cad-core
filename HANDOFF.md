@@ -1,5 +1,59 @@
 # HANDOFF
 
+## F-59 demo security headers (this PR)
+
+### Goal
+
+Ship a Cloudflare Pages `_headers` file with the public demo so
+`demo.materials.systems` (project `cad-core`, `cad-core.pages.dev`) sends
+CSP, HSTS, and frame protection. The demo shares a parent domain with
+`materials.systems` session cookies; without these headers an XSS on the
+demo could read those sessions. Do not touch Rust crates, kernel code,
+Cargo files, or CI lint gates. Review-only; do not merge.
+
+### Done so far
+
+- **Placement** — `_headers` lives in `apps/demo/public/` so Vite copies
+  it into `apps/demo/dist/` (the Pages output directory). There is no
+  in-repo Pages workflow; dashboard build is `pnpm build:demo` →
+  `apps/demo/dist`.
+- **CSP** — `default-src 'self'`; `script-src 'self' 'wasm-unsafe-eval'`
+  (Rust 2D/3D kernels + OCCT WASM); `style-src 'self' 'unsafe-inline'`
+  (React `style=` and canvas cursor/size); `img-src 'self' data: blob:`;
+  `connect-src 'self'` (self-hosted fonts, no third-party fetches);
+  `worker-src 'self' blob:` (kernel worker + `OcctWorker.spawn`);
+  `frame-ancestors 'none'`; `base-uri 'self'`; `form-action 'self'`;
+  `object-src 'none'`.
+- **Other headers** — HSTS `max-age=31536000; includeSubDomains`,
+  `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
+- **Local preview** — Vite plugin reads the same `_headers` file and
+  applies it on `vite preview` so CSP can be verified without Pages.
+
+### Files that matter
+
+- `apps/demo/public/_headers`
+- `apps/demo/vite.config.ts`
+- `apps/demo/public/` (static assets copied into Pages output)
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. After Pages deploys this branch, confirm response headers on
+   `demo.materials.systems` / `cad-core.pages.dev` (`CSP`, `HSTS`,
+   `frame-ancestors`).
+2. Click through New project → 3D viewer on the live demo and watch the
+   console for CSP violations (WASM kernel load, worker spawn, tessellation).
+
+### Open questions
+
+- Should `connect-src` stay `'self'` only, or add `blob:` if a future
+  OCCT/worker path fetches blob WASM URLs?
+- HSTS `includeSubDomains` on `demo.materials.systems` covers
+  `*.demo.materials.systems` only — should production also set HSTS on
+  the apex via the parent zone?
+
 ## Rust determinism & hygiene lint gates (this PR)
 
 ### Goal
