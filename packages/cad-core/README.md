@@ -57,6 +57,36 @@ Engine modules are also available as subpath imports, for example
 Headless (no React editor) document APIs, including ASCII DXF import/export
 and drawing checks, are at `@materialssystems/cad-core/headless`.
 
+## Feedback / error reports
+
+Host apps can mount a floating Feedback button that captures a screenshot
+of the editor (WebGL canvas composited with DOM UI) and calls a
+**host-supplied** `submit(report)`. This package does not send network
+requests and does not ship an endpoint.
+
+```ts
+import {
+  createFeedback,
+  installCrashHandler,
+  type FeedbackReport,
+} from "@materialssystems/cad-core";
+
+const feedback = createFeedback({
+  container: document.body,
+  captureTarget: document.getElementById("root") ?? undefined,
+  submit: async (report: FeedbackReport) => {
+    await yourBackend(report);
+  },
+});
+const stop = installCrashHandler(feedback);
+```
+
+`createFeedback` returns `{ open(prefill?), destroy() }`. `report.category`
+is `'broken' | 'missing' | 'confusing' | 'crash' | 'idea'`. Labels default
+to English and are overridable. `installCrashHandler` opens the sheet at
+most once per 30s with category `crash` and never loops if the sheet itself
+errors.
+
 ## Material assignment
 
 3D bodies and closed 2D outlines (circle, rectangle, ellipse, pill, closed

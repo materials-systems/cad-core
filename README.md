@@ -99,6 +99,38 @@ Engine modules are also available as subpath imports, for example
 `@materialssystems/cad-core/domain/types` or
 `@materialssystems/cad-core/store/cadStore`.
 
+## Feedback reports
+
+`createFeedback` is a backend-agnostic widget: cad-core ships **no**
+network code and **no** endpoint. The host supplies `submit(report)`.
+
+```ts
+import {
+  createFeedback,
+  installCrashHandler,
+  type FeedbackReport,
+} from "@materialssystems/cad-core";
+
+const feedback = createFeedback({
+  container: document.body,
+  captureTarget: document.getElementById("root") ?? document.body,
+  submit: async (report: FeedbackReport) => {
+    // Host: POST multipart, write a file, … — cad-core does not.
+    await sendToYourInbox(report);
+  },
+  // locale: "en",
+  // labels: { button: "Report a problem" },
+});
+
+installCrashHandler(feedback); // window error + unhandledrejection → crash sheet
+```
+
+`report` is `{ category, comment, screenshot, includeScreenshot, context, error? }`.
+Categories: `broken` | `missing` | `confusing` | `crash` | `idea`. The
+screenshot is a PNG `Blob` (WebGL canvas + DOM, max 1600px wide), captured
+**before** the sheet opens; the user can untick it. The demo logs the report
+and, if a Vite env URL is set (`VITE_` + `FEEDBACK_URL`), POSTs multipart.
+
 ## Third-party software
 
 OCCT (via `occt-wasm`) is LGPL-2.1; the WASM is loaded as a separate file.

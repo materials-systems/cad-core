@@ -879,6 +879,8 @@ export function Viewport3D() {
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: "high-performance",
+      // Keep the last frame readable for feedback screenshots (toBlob / toDataURL).
+      preserveDrawingBuffer: true,
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.localClippingEnabled = true;

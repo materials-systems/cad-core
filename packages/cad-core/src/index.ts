@@ -182,3 +182,25 @@ export {
   type Kernel3dBackendId,
 } from "./kernel3d/backend";
 
+export {
+  CRASH_DEBOUNCE_MS,
+  DEFAULT_FEEDBACK_LABELS,
+  FEEDBACK_CATEGORIES,
+  FEEDBACK_SCREENSHOT_MAX_WIDTH,
+  createFeedback,
+  installCrashHandler,
+  isFeedbackCategory,
+  shapeFeedbackReport,
+} from "./feedback";
+export type {
+  CreateFeedbackOptions,
+  FeedbackCategory,
+  FeedbackContext,
+  FeedbackErrorInfo,
+  FeedbackHandle,
+  FeedbackLabels,
+  FeedbackPrefill,
+  FeedbackReport,
+  FeedbackViewport,
+} from "./feedback";
+

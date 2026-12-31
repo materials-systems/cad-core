@@ -1,5 +1,65 @@
 # HANDOFF
 
+## Feedback / error-report widget (this PR)
+
+### Goal
+
+Add a reusable, backend-agnostic feedback / error-report component to
+cad-core (Apache-2.0) and wire it into the demo app. Builder (and any
+other host) supplies `submit(report)`; cad-core ships no network code
+and no endpoint. Do not change kernel code or existing editor features
+beyond `preserveDrawingBuffer` on the 3D renderer so screenshots can
+read the WebGL canvas.
+
+### Done so far
+
+- **API** — `createFeedback({ container, submit, captureTarget?, locale?,
+  labels? })` returns `{ open(prefill?), destroy() }`.
+  `report = { category, comment, screenshot, includeScreenshot, context,
+  error? }` with categories `broken | missing | confusing | crash | idea`.
+- **UI** — floating Feedback button above the command line / status bar
+  (desktop and ≤900px). Bottom sheet on phones, centred dialog on
+  desktop. Five tap options, optional comment, screenshot preview +
+  checkbox (default on), Send / Cancel, success and error states.
+  Focus trap, Escape, aria labels. English labels, overridable.
+- **Screenshot** — `html-to-image` (MIT) composites DOM UI with live
+  canvas pixels (`toDataURL` / `drawImage`), then downscales to max
+  1600px wide. Capture runs *before* the sheet opens. 3D viewport sets
+  `preserveDrawingBuffer: true` so the last WebGL frame is readable.
+- **Crash hook** — `installCrashHandler(feedback)` listens to window
+  `error` and `unhandledrejection`, opens with category `crash` and
+  error details, debounced to once per 30s, skipped while the sheet is
+  open/capturing, latched if `open()` throws.
+- **Demo** — logs the report (no download). If the Vite env
+  `VITE_FEEDBACK_URL` is set, POSTs multipart/form-data to that URL.
+- **Tests** — category/report shaping, screenshot toggle, crash debounce.
+
+### Files that matter
+
+- `packages/cad-core/src/feedback/` (`createFeedback`, `capture`,
+  `crashHandler`, `report`, labels/types, tests)
+- `packages/cad-core/src/index.ts`, `src/index.css`
+- `packages/cad-core/src/viewports/Viewport3D.tsx` (`preserveDrawingBuffer`)
+- `apps/demo/src/main.tsx`
+- `README.md`, `packages/cad-core/README.md`, `THIRD_PARTY_NOTICES`
+
+### Next 2 steps
+
+1. Point `VITE_FEEDBACK_URL` at a real inbox and POST multipart from
+   the demo (and widen demo CSP `connect-src` if the URL is not `'self'`).
+2. In Builder, call `createFeedback` with the production submit and
+   `installCrashHandler`; confirm the FAB clears the command line on
+   mobile ≤900px.
+
+### Open questions
+
+- Should `connect-src` on the public demo stay `'self'` until an inbox
+  URL exists, or allow a specific feedback origin now?
+- Include `appVersion` in `context` from the host, or leave it unset
+  until Builder passes it via a wrapper around `shapeFeedbackReport`?
+  (The public `createFeedback` options stay as specified — no extra
+  field.)
+
 ## F-59 demo security headers (this PR)
 
 ### Goal
