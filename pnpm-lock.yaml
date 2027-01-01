@@ -81,6 +81,9 @@ importers:
       cmdk:
         specifier: ^1.1.1
         version: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      html-to-image:
+        specifier: ^2.3.104
+        version: 2.3.104
       jspdf:
         specifier: ^4.2.1
         version: 4.2.1
@@ -1565,6 +1568,9 @@ packages:
   html-encoding-sniffer@7.0.0:
     resolution: {integrity: sha512-UikN5yr7xsCDAq87Or5or0PAlD3HJJOKVzM05az588WnpDJ4Ux7a2A53Qi6gofGg2/EtvF/H4hCi/TXfCW4Y6w==}
     engines: {node: ^22.13.0 || >=24.0.0}
+
+  html-to-image@2.3.104:
+    resolution: {integrity: sha512-eV5hqTeRMc/5ZcvDvF8Rjoy4vByEsL5lQVMTp9kjCk9V2cyX0kC1nqmLpWZLepf0CtnkdBvyaA0FoXfoqv3IJA==}
 
   html2canvas@1.4.1:
     resolution: {integrity: sha512-fPU6BHNpsyIhr8yyMpTLLxAbkaK8ArIBcmZIRiBLiDhjeqvXolaEmDGmELFuX9I4xDcaKKcJl+TKZLqruBbmWA==}
@@ -3446,6 +3452,8 @@ snapshots:
       '@exodus/bytes': 1.16.0
     transitivePeerDependencies:
       - '@noble/hashes'
+
+  html-to-image@2.3.104: {}
 
   html2canvas@1.4.1:
     dependencies:

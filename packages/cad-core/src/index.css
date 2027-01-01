@@ -3016,3 +3016,253 @@ html.dark .help-dialog {
   background: var(--panel);
   color: var(--ink);
 }
+
+/* Feedback / error-report widget (createFeedback). FAB sits above the
+   command-line + status-bar (~64px) so it does not cover those controls.
+   On viewports ≤900px the side rails are hidden; keep the same bottom offset. */
+.cad-feedback-fab {
+  position: fixed;
+  z-index: 35;
+  right: 12px;
+  bottom: 72px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line, #d5d8d4);
+  border-radius: 999px;
+  background: var(--panel, #f0f1ef);
+  color: var(--ink, #171918);
+  font: 600 12px/1 var(--font-ui, system-ui, sans-serif);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+}
+
+.cad-feedback-fab:hover,
+.cad-feedback-fab:focus-visible {
+  border-color: var(--accent, #0b5fff);
+  color: var(--accent, #0b5fff);
+  outline: none;
+}
+
+@media (max-width: 900px) {
+  .cad-feedback-fab {
+    right: 8px;
+    bottom: 72px;
+  }
+}
+
+.cad-feedback-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(23, 25, 24, 0.32);
+  padding: 0;
+}
+
+.cad-feedback-overlay[hidden] {
+  display: none !important;
+}
+
+.cad-feedback-sheet {
+  width: min(420px, 100%);
+  max-height: min(92dvh, 640px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 16px 16px;
+  border: 1px solid var(--line, #d5d8d4);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--panel, #f0f1ef);
+  color: var(--ink, #171918);
+  font-family: var(--font-ui, system-ui, sans-serif);
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.18);
+  outline: none;
+}
+
+.cad-feedback-sheet-handle {
+  width: 36px;
+  height: 4px;
+  margin: 2px auto 4px;
+  border-radius: 999px;
+  background: var(--line, #d5d8d4);
+}
+
+.cad-feedback-sheet-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.cad-feedback-lead {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted, #626663);
+}
+
+.cad-feedback-categories {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.cad-feedback-category {
+  appearance: none;
+  margin: 0;
+  padding: 10px 8px;
+  border: 1px solid var(--line, #d5d8d4);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: 550 12px/1.2 var(--font-ui, system-ui, sans-serif);
+  text-align: center;
+  cursor: pointer;
+}
+
+.cad-feedback-category:hover,
+.cad-feedback-category:focus-visible {
+  border-color: var(--accent, #0b5fff);
+  outline: none;
+}
+
+.cad-feedback-category[data-selected="true"],
+.cad-feedback-category[aria-checked="true"] {
+  border-color: var(--accent, #0b5fff);
+  background: color-mix(in srgb, var(--accent, #0b5fff) 12%, #fff);
+  color: var(--ink, #171918);
+  font-weight: 650;
+}
+
+.cad-feedback-comment-label {
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.cad-feedback-comment {
+  width: 100%;
+  min-height: 4.5rem;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid var(--line, #d5d8d4);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.cad-feedback-comment:focus-visible {
+  outline: 2px solid var(--accent, #0b5fff);
+  outline-offset: 1px;
+}
+
+.cad-feedback-shot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cad-feedback-shot-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cad-feedback-shot-preview {
+  display: block;
+  width: 100%;
+  max-height: 140px;
+  object-fit: contain;
+  border: 1px solid var(--line, #d5d8d4);
+  border-radius: 8px;
+  background: var(--bg, #e3e5e2);
+}
+
+.cad-feedback-shot-preview-off {
+  opacity: 0.4;
+}
+
+.cad-feedback-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cad-feedback-btn {
+  appearance: none;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font: 600 12px/1 var(--font-ui, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.cad-feedback-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cad-feedback-btn-secondary {
+  border: 1px solid var(--line, #d5d8d4);
+  background: #fff;
+  color: var(--ink, #171918);
+}
+
+.cad-feedback-btn-primary {
+  border: 1px solid var(--ink, #171918);
+  background: var(--ink, #171918);
+  color: #fff;
+}
+
+.cad-feedback-status {
+  margin: 4px 0 8px;
+  font-size: 14px;
+}
+
+.cad-feedback-status-error {
+  color: var(--warn, #c45c26);
+}
+
+@media (min-width: 901px) {
+  .cad-feedback-overlay {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .cad-feedback-sheet {
+    border-bottom: 1px solid var(--line, #d5d8d4);
+    border-radius: 12px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.22);
+  }
+
+  .cad-feedback-sheet-handle {
+    display: none;
+  }
+}
+
+html.dark .cad-feedback-fab,
+html.dark .cad-feedback-sheet {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+html.dark .cad-feedback-overlay {
+  background: rgba(0, 0, 0, 0.48);
+}
+
+html.dark .cad-feedback-category,
+html.dark .cad-feedback-comment,
+html.dark .cad-feedback-btn-secondary {
+  background: var(--panel-active, #2a2926);
+  color: var(--ink);
+}
+
+html.dark .cad-feedback-category[data-selected="true"] {
+  background: color-mix(in srgb, var(--accent, #4a9eff) 18%, var(--panel));
+}

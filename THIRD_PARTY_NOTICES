@@ -198,6 +198,8 @@ These npm packages are used by the core and keep their upstream licences
 - `polygon-clipping` (MIT)
 - `jspdf` (MIT)
 - `svg2pdf.js` (MIT)
+- `html-to-image` (MIT) — DOM screenshot helper for the feedback widget.
+  Copyright (c) 2017-2026 W.Y. https://github.com/bubkoo/html-to-image
 
 CalculiX and Gmsh are **not** part of this package. They run only as
 optional server-side subprocesses in a separate service.
