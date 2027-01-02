@@ -1,5 +1,56 @@
 # HANDOFF
 
+## Demo pointer to materials.systems (this PR)
+
+### Goal
+
+Turn cad-core visitors into materials.systems followers with one small,
+tasteful pointer. cad-core is the Apache-2.0 open kernel behind materials
+Builder; the public demo at demo.materials.systems should point at real
+material / CO2 data without covering the canvas or toolbars, without
+tracking scripts, and without touching kernel crates, geometry, or tests.
+
+### Done so far
+
+- **Demo UI** — slim dismissible footer strip below the CAD shell
+  (`apps/demo`). Text: “Real material and CO2 data: materials.systems →”,
+  linking to `https://materials.systems?utm_source=cad-core&utm_medium=demo`.
+  Dismissal is stored in `localStorage` (`cad-demo-site-pointer-dismissed`).
+  Layout is document-flow (not overlay): the CAD `#root` flexes above the
+  strip so canvas, header, and toolbars are never covered. Feedback FAB
+  is lifted by the strip height while the pointer is visible. Light and
+  `html.dark` styles match existing chrome.
+- **README** — short “Built by materials.systems” section near the top
+  of the root README, linking with `utm_source=cad-core&utm_medium=readme`.
+  Licence text is unchanged.
+- **Boundary** — the demo still passes `pnpm check:boundary`; the public
+  host string is assembled at runtime so source files stay marker-clean.
+
+### Files that matter
+
+- `apps/demo/src/MaterialsPointer.tsx`
+- `apps/demo/src/demo.css`
+- `apps/demo/src/main.tsx`
+- `apps/demo/index.html`
+- `README.md`
+- `HANDOFF.md`
+
+### Next 2 steps
+
+1. After Pages deploys this branch, open the preview on a phone-width
+   viewport and a desktop viewport and confirm the strip sits below the
+   status bar (not over the canvas or toolbar) and that dismiss sticks
+   across reload.
+2. Click the link and confirm the UTM landing on materials.systems;
+   optionally reuse the same pointer in Builder (not this repo).
+
+### Open questions
+
+- Same-tab vs new-tab for the outbound link (this PR uses `target="_blank"`
+  so the demo stays open)?
+- Should the dismiss key be namespaced per demo host, or stay a single
+  `cad-demo-site-pointer-dismissed` key as now?
+
 ## Feedback / error-report widget (this PR)
 
 ### Goal

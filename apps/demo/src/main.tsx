@@ -1,3 +1,4 @@
+import { createRoot } from "react-dom/client";
 import "@materialssystems/cad-core/fonts";
 import "@materialssystems/cad-core/styles.css";
 import {
@@ -6,6 +7,13 @@ import {
   mountCadApp,
   type FeedbackReport,
 } from "@materialssystems/cad-core";
+import { MaterialsPointer } from "./MaterialsPointer";
+import "./demo.css";
+
+const pointerHost = document.getElementById("demo-pointer-root");
+if (pointerHost) {
+  createRoot(pointerHost).render(<MaterialsPointer />);
+}
 
 mountCadApp();
 

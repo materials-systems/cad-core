@@ -1,0 +1,118 @@
+/* Demo shell: CAD fills remaining height; pointer sits in document flow. */
+.demo-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.demo-app > #root {
+  height: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+#demo-pointer-root {
+  flex: 0 0 auto;
+}
+
+#demo-pointer-root:empty {
+  display: none;
+}
+
+.core-launch {
+  min-height: 100%;
+  height: 100%;
+}
+
+.demo-pointer {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--demo-pointer-height, 32px);
+  padding: 0 8px 0 12px;
+  border-top: 1px solid var(--line, #d5d8d4);
+  background: var(--panel, #f0f1ef);
+  color: var(--muted, #626663);
+  font: 600 12px/1 var(--font-ui, "IBM Plex Sans", "Segoe UI", sans-serif);
+}
+
+.demo-pointer__link {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink, #171918);
+  text-decoration: none;
+}
+
+.demo-pointer__link:hover,
+.demo-pointer__link:focus-visible {
+  color: var(--accent, #0b5fff);
+  outline: none;
+}
+
+.demo-pointer__dismiss {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted, #626663);
+  cursor: pointer;
+}
+
+.demo-pointer__dismiss:hover,
+.demo-pointer__dismiss:focus-visible {
+  color: var(--ink, #171918);
+  background: var(--panel-active, #e4e6e3);
+  outline: none;
+}
+
+html.dark .demo-pointer {
+  background: #2a2824;
+  color: #9a958c;
+  border-top-color: #3f3c37;
+}
+
+html.dark .demo-pointer__link {
+  color: #f3f1ec;
+}
+
+html.dark .demo-pointer__link:hover,
+html.dark .demo-pointer__link:focus-visible {
+  color: #8eb6ff;
+}
+
+html.dark .demo-pointer__dismiss {
+  color: #9a958c;
+}
+
+html.dark .demo-pointer__dismiss:hover,
+html.dark .demo-pointer__dismiss:focus-visible {
+  color: #f3f1ec;
+  background: #3a3834;
+}
+
+/* Feedback FAB is fixed to the viewport; lift it by the pointer strip. */
+body.demo-pointer-visible {
+  --demo-pointer-height: 32px;
+}
+
+body.demo-pointer-visible .cad-feedback-fab {
+  bottom: calc(72px + var(--demo-pointer-height, 32px));
+}
+
+@media (max-width: 900px) {
+  body.demo-pointer-visible .cad-feedback-fab {
+    bottom: calc(72px + var(--demo-pointer-height, 32px));
+  }
+}
