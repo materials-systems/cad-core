@@ -7,6 +7,12 @@ a React shell with extension slots so host apps can add their own features.
 Licensed under Apache-2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
 OCCT (via `occt-wasm`) remains LGPL-2.1; see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
+## Built by materials.systems
+
+cad-core is the open kernel behind materials Builder, and real material data,
+CO2 and decision reports are available at
+[materials.systems](https://materials.systems?utm_source=cad-core&utm_medium=readme).
+
 ## Layout
 
 | Path | Contents |
